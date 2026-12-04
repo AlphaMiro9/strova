@@ -383,6 +383,8 @@
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
       const k = e.key;
+      if (opts.feed && (k === 'ArrowUp' || k === 'ArrowDown' || k === 'j' || k === 'k')) return; // the feed swipes with these
+      if (opts.feed && !el.isConnected) return;
       const handled = true;
       if (k === ' ' || k === 'k' || k === 'K') togglePlay();
       else if (k === 'j' || k === 'J' || k === 'ArrowLeft') seekBy(k === 'ArrowLeft' ? -5 : -10);
@@ -429,6 +431,7 @@
     // restore volume & speed
     try { const v = JSON.parse(localStorage.getItem('strova.volume') || 'null'); if (v) { video.volume = v.v; video.muted = v.m; } } catch (e) {}
     video.playbackRate = settings.defaultSpeed || 1;
+    if (opts.loop) video.loop = true;
     video.defaultPlaybackRate = 1;
     updateVolume();
     if (data.thumbnail) video.poster = data.thumbnail;

@@ -317,7 +317,7 @@
       toast(on ? 'Für später gespeichert' : 'Aus „Später“ entfernt');
     });
     info.querySelector('#shareBtn').addEventListener('click', async () => {
-      const url = 'https://www.youtube.com/watch?v=' + id;
+      const url = 'https://alphamiro9.github.io/strova/app/#/watch/' + id; // opens in Strova
       try {
         if (navigator.share) await navigator.share({ title: d.title, url });
         else { await navigator.clipboard.writeText(url); toast('Link kopiert'); }
@@ -899,7 +899,7 @@
     const top = parts[0] || 'home';
     document.querySelectorAll('.nav a').forEach(a => {
       const r = a.dataset.route;
-      a.classList.toggle('active', r === top || (r === 'moods' && top === 'mood'));
+      a.classList.toggle('active', r === top || (r === 'moods' && top === 'mood') || (r === 'drama' && top === 'soap'));
       if (a.classList.contains('active')) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     if (top !== 'search') document.getElementById('searchInput').value = '';
@@ -907,6 +907,7 @@
       case 'home': return pageHome(token);
       case 'music': return pageMusic(parts[1], parts[2], params, token);
       case 'drama': return Drama.page(parts[1], view, token);
+      case 'soap': return Drama.openSoap(parts[1], parts[2], params, view, token);
       case 'moods': return pageMoods();
       case 'mood': return pageMood(parts[1], token);
       case 'search': return pageSearch(params.get('q') || '', params.get('f'), token);
@@ -1005,7 +1006,7 @@
   // small UI toolkit for the other page modules (drama.js, soaps.js)
   window.StrovaUI = { esc, num, toast, burst, setView, emptyState, errorState, bindRetry, videoCard, grid, skeletonGrid };
 
-  window.STROVA_VERSION = '1.2.3';
+  window.STROVA_VERSION = '1.2.4';
   applyTheme();
   route();
 

@@ -16,6 +16,27 @@
   let feedState = null; // { items, io, active, players:Map, token }
 
   const UI = () => window.StrovaUI;
+  // Links always lead into Strova (web app; in the apps the same address opens the episode in place)
+  const STROVA_WEB = 'https://alphamiro9.github.io/strova/app/';
+  const strovaLink = (hash) => STROVA_WEB + hash;
+  function shareLink(title, url) {
+    (navigator.share ? navigator.share({ title, url }) : navigator.clipboard.writeText(url).then(() => UI().toast('Strova-Link kopiert'))).catch(() => {});
+  }
+  /** TikTok clip full screen inside Strova (official TikTok player). */
+  function tiktokFull(v) {
+    document.querySelectorAll('.tt-full').forEach(e => e.remove());
+    const el = document.createElement('div');
+    el.className = 'tt-full';
+    el.innerHTML = `<div class="tt-full-box"><iframe src="https://www.tiktok.com/player/v1/${encodeURIComponent(v.ttid)}?autoplay=1&loop=1&controls=1&description=1&music_info=1&rel=0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" title="TikTok-Video"></iframe></div><button class="soap-x" aria-label="Schließen">✕</button>`;
+    document.body.appendChild(el);
+    if (feedState) feedState.players.forEach(p => p.pause && p.pause());
+    const close = () => { el.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    el.querySelector('.soap-x').addEventListener('click', close);
+    el.addEventListener('click', (e) => { if (e.target === el) close(); });
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('hashchange', close, { once: true });
+  }
 
   function leave() {
     if (!feedState) return;
@@ -137,7 +158,7 @@
       <div class="dinfo"><div class="dch"><b>${esc(v.uploaderName)}</b></div><p>${esc(v.title)}</p></div>
       <div class="drail">
         <button data-act="like" class="${liked ? 'on' : ''}" aria-label="Gefällt mir"><span>${liked ? '❤️' : '🤍'}</span><small>${liked ? 'Geliked' : 'Like'}</small></button>
-        <button data-act="watch" aria-label="Auf TikTok öffnen"><span>🎵</span><small>TikTok</small></button>
+        <button data-act="watch" aria-label="Im Vollbild ansehen"><span>⛶</span><small>Vollbild</small></button>
         <button data-act="remove" aria-label="Aus dem Feed entfernen"><span>🗑</span><small>Entfernen</small></button>
       </div>
     </section>`;
@@ -158,7 +179,7 @@
     </section>`;
   }
 
-  /** Mounts playback for a feed item: native apps use YouTube.js streams (like FreeTube), else YouTube's embed. */
+  /** Mounts playback for a feed item – always Strova's own player; TikTok clips need TikTok's official player. */
   async function mountPlayer(sec, v) {
     const frame = sec.querySelector('.dframe');
     if (!frame || frame.querySelector('.dmedia')) return null;
@@ -172,27 +193,30 @@
       frame.appendChild(ifr); frame.classList.add('playing');
       return { destroy() { ifr.remove(); }, pause() {}, play() {} };
     }
-    if (Piped.isNativeApp && window.StrovaLocal) {
-      try {
-        const d = await Promise.race([window.StrovaLocal.streams(v.id), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))]);
-        const muxed = d.videoStreams.filter(s => !s.videoOnly && /mp4/.test(s.mimeType)).sort((a, b) => (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0))[0];
-        if (muxed && feedState && !feedState.dead) {
-          const vid = document.createElement('video');
-          vid.className = 'dmedia'; vid.src = muxed.url; vid.loop = true; vid.playsInline = true; vid.autoplay = true;
-          frame.appendChild(vid);
-          vid.play().catch(() => {});
-          vid.addEventListener('click', () => (vid.paused ? vid.play() : vid.pause()));
-          ctl = { destroy() { vid.pause(); vid.removeAttribute('src'); vid.load(); vid.remove(); }, pause() { vid.pause(); }, play() { vid.play().catch(() => {}); } };
-        }
-      } catch (e) { /* fall back to the embed */ }
-    }
-    if (!ctl && feedState && !feedState.dead) {
-      const box = document.createElement('div'); box.className = 'dmedia';
-      frame.appendChild(box);
-      const yt = StrovaYT.create(box, { id: v.id, start: 0, autoplay: true, loop: true, onError: () => {} });
-      ctl = { destroy() { yt.destroy(); box.remove(); }, pause() { yt.pause(); }, play() { yt.play(); } };
-    }
-    if (ctl) frame.classList.add('playing');
+    // Strova's own player (Piped → Invidious → YouTube.js "Lokal" in the apps); YouTube's player only as last resort
+    const state = feedState;
+    frame.classList.add('busy');
+    let d = null;
+    try { d = await Promise.race([Piped.streams(v.id), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000))]); }
+    catch (e) { d = null; }
+    frame.classList.remove('busy');
+    if (!state || state.dead || feedState !== state) return null;
+    const host = document.createElement('div');
+    host.className = 'dmedia dplayer';
+    frame.appendChild(host);
+    let inner = null;
+    const embed = () => {
+      if (inner) inner.destroy();
+      host.innerHTML = '';
+      const yt = StrovaYT.create(host, { id: v.id, start: 0, autoplay: true, loop: true, onError: () => {} });
+      inner = { destroy() { yt.destroy(); }, pause() { yt.pause(); }, play() { yt.play(); } };
+    };
+    if (d) {
+      const p = StrovaPlayer.create(host, { data: d, startAt: 0, autoplay: true, feed: true, loop: true, onFatal: () => setTimeout(embed, 0) });
+      inner = { destroy() { p.destroy(); }, pause() { p.video.pause(); }, play() { p.video.play().catch(() => {}); } };
+    } else embed();
+    ctl = { destroy() { inner && inner.destroy(); host.remove(); }, pause() { inner && inner.pause(); }, play() { inner && inner.play(); } };
+    frame.classList.add('playing');
     return ctl;
   }
 
@@ -288,7 +312,7 @@
           else b.querySelector('span').textContent = on ? '✅' : '➕';
         });
         UI().toast(on ? `${v.uploaderName} abonniert` : 'Abo entfernt');
-      } else if (act === 'watch' && v.tiktok) window.open('https://www.tiktok.com/@/video/' + v.ttid, '_blank', 'noopener');
+      } else if (act === 'watch' && v.tiktok) tiktokFull(v);
       else if (act === 'remove' && v.tiktok) {
         saveTiktoks(ownTiktoks().filter(t => t.id !== v.ttid));
         writeLS('strova.tiktoksHidden', [...new Set([...hiddenTiktoks(), v.ttid])]); // shared clips are only hidden on this device
@@ -296,8 +320,7 @@
       }
       else if (act === 'watch') location.hash = '#/watch/' + v.id;
       else if (act === 'share') {
-        const url = 'https://www.youtube.com/watch?v=' + v.id;
-        (navigator.share ? navigator.share({ title: v.title, url }) : navigator.clipboard.writeText(url).then(() => UI().toast('Link kopiert'))).catch(() => {});
+        shareLink(v.title, strovaLink('#/watch/' + v.id));
       }
     });
     state.onKey = (e) => {
@@ -447,5 +470,27 @@
     return pageFeed(view, token, new URLSearchParams((location.hash.split('?')[1]) || '').get('cat'));
   }
 
-  window.Drama = { page, leave, QUERIES };
+  /** Opens a soap episode from a Strova link: #/soap/<series>/<folge>, own soaps carry their recipe in the link. */
+  function openSoap(seriesId, nStr, params, view, token) {
+    let s = Soaps.findSeries(seriesId);
+    if (!s && seriesId === 'my' && params.get('s')) {
+      s = Soaps.createSeries({ seed: +params.get('s') >>> 0, genre: params.get('g'), trope: params.get('t') || '', hero: params.get('a'), love: params.get('b'), drama: +params.get('d') || 2 });
+      const known = Soaps.findSeries(s.id);
+      if (known) s = known; else { s.name = params.get('n') || s.name; s.shared = true; }
+    }
+    pageOriginals(view);
+    if (!s) { UI().toast('Diese Soap gibt es nicht (mehr)'); return; }
+    const n = Math.max(0, (parseInt(nStr) || 1) - 1);
+    if (s.mine) s.episodeCount = Math.max(s.episodeCount || 1, n + 1);
+    if (!s.mine && n >= s.episodes.length) { UI().toast('Diese Folge gibt es nicht'); return; }
+    setTimeout(() => playFrom(s, n, () => {}), 50);
+  }
+  /** Strova link for an episode (own soaps: their seed & settings, so the link works on every device). */
+  function soapLink(s, n) {
+    if (!s.mine) return strovaLink(`#/soap/${s.id}/${n + 1}`);
+    const q = new URLSearchParams({ s: s.seed, g: s.genre, t: s.trope || '', a: s.cast.A.name, b: s.cast.B.name, d: s.drama || 2, n: s.name });
+    return strovaLink(`#/soap/my/${n + 1}?${q}`);
+  }
+
+  window.Drama = { page, leave, QUERIES, openSoap, soapLink };
 })();

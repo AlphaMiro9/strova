@@ -767,8 +767,9 @@
         stopMusic(); stopMusic = voice ? music() : () => {};
         if (!paused) show(i);
       } else if (a === 'share') {
-        const text = `${series.emoji} ${series.name} – Folge ${n + 1}: „${ep.title}“ · auf Strova`;
-        (navigator.share ? navigator.share({ title: series.name, text }) : navigator.clipboard.writeText(text).then(() => window.StrovaUI.toast('Text kopiert'))).catch(() => {});
+        const url = window.Drama ? Drama.soapLink(series, n) : location.href;
+        const text = `${series.name} – Folge ${n + 1}: „${ep.title}“ · auf Strova`;
+        (navigator.share ? navigator.share({ title: series.name, text, url }) : navigator.clipboard.writeText(text + ' ' + url).then(() => window.StrovaUI.toast('Strova-Link kopiert'))).catch(() => {});
       } else if (a === 'video') {
         if (!paused) togglePause();
         recordVideo(series, n, { onDone: () => {} });
