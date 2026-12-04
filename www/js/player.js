@@ -34,7 +34,7 @@
     el.tabIndex = 0;
     el.setAttribute('aria-label', 'Videoplayer');
     el.innerHTML = `
-      <video playsinline webkit-playsinline preload="metadata"${Piped.backend() === 'piped' ? ' crossorigin="anonymous"' : ''}></video>
+      <video playsinline webkit-playsinline preload="metadata"${Piped.backend() === 'piped' && data.source !== 'local' ? ' crossorigin="anonymous"' : ''}></video>
       <div class="p-center"><div class="p-spinner"></div><div class="p-big"></div></div>
       <div class="p-seekhint left">« 10 s</div><div class="p-seekhint right">10 s »</div>
       <div class="p-overlay">
@@ -70,7 +70,7 @@
     const timeEl = $('.p-time');
     const btn = (a) => el.querySelector(`[data-a="${a}"]`);
     let hls = null, menu = null, hideTimer = null, destroyed = false, saveTimer = null;
-    let currentSource = null, hlsLevel = -1, activeCaption = -1;
+    let currentSource = null, hlsLevel = -1, activeCaption = -1, mse = null;
 
     // ── Sources ──
     const progressive = data.videoStreams
@@ -78,7 +78,41 @@
       .sort((a, b) => (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0));
     const sources = [];
     if (data.hls) sources.push({ kind: 'hls', label: 'Auto', url: data.hls });
-    progressive.forEach(s => sources.push({ kind: 'file', label: s.quality + (/webm/i.test(s.mimeType) ? ' (WebM)' : ''), url: s.url }));
+    const files = progressive.map(s => ({ kind: 'file', label: s.quality + (/webm/i.test(s.mimeType) ? ' (WebM)' : ''), url: s.url }));
+    // Local source (YouTube.js, like FreeTube): separate video and audio tracks, played in sync.
+    const probe = document.createElement('video');
+    const audioTrack = (data.audioStreams || []).filter(a => a.url && /mp4/i.test(a.mimeType || '') && probe.canPlayType(a.mimeType)).sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0))[0];
+    if (data.source === 'local') {
+      // YouTube.js streams (like FreeTube): streamed in byte-range pieces through Media Source Extensions
+      const ok = (t) => t && t.url && t.init && t.index && window.MediaSource && MediaSource.isTypeSupported(`${t.mimeType}; codecs="${t.codec}"`);
+      const aud = (data.audioStreams || []).filter(ok).sort((x, y) => (y.bitrate || 0) - (x.bitrate || 0))[0];
+      const have = new Set();
+      if (aud) (data.videoStreams || []).filter(s => s.videoOnly && ok(s) && /avc1/i.test(s.codec) && (parseInt(s.quality) || 0) <= 1080)
+        .sort((x, y) => (parseInt(y.quality) || 0) - (parseInt(x.quality) || 0) || (y.bitrate || 0) - (x.bitrate || 0))
+        .forEach(s => { const q = parseInt(s.quality) || 0; if (!q || have.has(q)) return; have.add(q); files.push({ kind: 'file', label: q + 'p', mse: { v: s, a: aud } }); });
+      (data.videoStreams || []).filter(s => !s.videoOnly && ok(s)).forEach(s => { const q = parseInt(s.quality) || 0; if (have.has(q)) return; have.add(q); files.push({ kind: 'file', label: q + 'p', mse: { v: s } }); });
+      for (let k = files.length - 1; k >= 0; k--) if (!files[k].mse) files.splice(k, 1); // plain links don't play for this source
+    } else if (audioTrack) {
+      const have = new Set(files.map(f => parseInt(f.label) || 0));
+      (data.videoStreams || []).filter(s => s.videoOnly && s.url && /mp4/i.test(s.mimeType || '') && /avc1/i.test(s.codec || 'avc1') && (parseInt(s.quality) || 0) <= 1080)
+        .sort((a, b) => (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0) || (b.bitrate || 0) - (a.bitrate || 0))
+        .forEach(s => { const q = parseInt(s.quality) || 0; if (!q || have.has(q)) return; have.add(q); files.push({ kind: 'file', label: q + 'p', url: s.url, audio: audioTrack.url }); });
+    }
+    files.sort((a, b) => (parseInt(b.label) || 0) - (parseInt(a.label) || 0)).forEach(f => sources.push(f));
+    const audio = new Audio();
+    audio.preload = 'auto';
+    let syncTimer = null;
+    const dual = () => !!(currentSource && currentSource.audio);
+    function syncAudio(hard) {
+      if (!dual()) return;
+      audio.playbackRate = video.playbackRate;
+      audio.volume = video.volume; audio.muted = video.muted;
+      if (hard || Math.abs(audio.currentTime - video.currentTime) > 0.3) audio.currentTime = video.currentTime;
+      if (video.paused || video.readyState < 3) { if (!audio.paused) audio.pause(); }
+      else if (audio.paused) audio.play().catch(() => {});
+    }
+    ['play', 'playing', 'pause', 'waiting', 'ratechange', 'volumechange'].forEach(ev => video.addEventListener(ev, () => syncAudio(false)));
+    video.addEventListener('seeked', () => syncAudio(true));
     const canHlsJs = window.Hls && Hls.isSupported();
     const canNativeHls = !!video.canPlayType('application/vnd.apple.mpegurl');
 
@@ -97,9 +131,16 @@
     function load(src, at, autoplay) {
       if (hls) { hls.destroy(); hls = null; }
       currentSource = src;
+      clearInterval(syncTimer);
+      if (src.audio) { audio.src = src.audio; syncTimer = setInterval(() => syncAudio(false), 1000); }
+      else { audio.pause(); audio.removeAttribute('src'); }
       el.classList.add('loading');
       removeError();
-      if (src.kind === 'hls' && canHlsJs) {
+      if (mse) { mse.stop(); mse = null; }
+      if (src.mse) {
+        mse = StrovaMSE.attach(video, src.mse, { duration: data.duration, at, onError: () => fallback(video.currentTime) });
+        if (autoplay) playSafe();
+      } else if (src.kind === 'hls' && canHlsJs) {
         hls = new Hls({ startPosition: at || -1, capLevelToPlayerSize: true, maxBufferLength: 30 });
         hls.on(Hls.Events.ERROR, (_, d) => {
           if (!d.fatal) return;
@@ -464,11 +505,99 @@
         window.removeEventListener('strova:music-play', onMusic);
         if (document.pictureInPictureElement === video) document.exitPictureInPicture().catch(() => {});
         if (hls) hls.destroy();
+        clearInterval(syncTimer); audio.pause(); audio.removeAttribute('src');
+        if (mse) mse.stop();
         video.removeAttribute('src'); video.load();
         el.remove();
       },
     };
   }
+
+  // ───────── Chunked streaming for the local (YouTube.js) source ─────────
+  // YouTube only answers bounded byte ranges for these links, so – like FreeTube's player – we read the MP4's
+  // segment index (sidx) and feed the segments one by one into Media Source Extensions.
+  const StrovaMSE = (() => {
+    const nativeFetch = window.__TAURI__ && window.__TAURI__.http && window.__TAURI__.http.fetch;
+    async function get(url, a, b, signal) {
+      const u = url + (url.includes('?') ? '&' : '?') + 'range=' + a + '-' + b;
+      const r = nativeFetch ? await nativeFetch(u, { method: 'GET', signal }) : await fetch(u, { signal, referrerPolicy: 'no-referrer' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return new Uint8Array(await r.arrayBuffer());
+    }
+    function parseSidx(buf, at, indexEnd) {
+      const dv = new DataView(buf.buffer, buf.byteOffset + at);
+      if (String.fromCharCode(buf[at + 4], buf[at + 5], buf[at + 6], buf[at + 7]) !== 'sidx') throw new Error('kein sidx');
+      const version = dv.getUint8(8);
+      const timescale = dv.getUint32(16);
+      let p = 20, time, first;
+      if (version === 0) { time = dv.getUint32(p); first = dv.getUint32(p + 4); p += 8; }
+      else { time = Number(dv.getBigUint64(p)); first = Number(dv.getBigUint64(p + 8)); p += 16; }
+      p += 2; const count = dv.getUint16(p); p += 2;
+      let offset = indexEnd + 1 + first;
+      const segs = [];
+      for (let k = 0; k < count; k++) {
+        const size = dv.getUint32(p) & 0x7fffffff, dur = dv.getUint32(p + 4); p += 12;
+        segs.push({ start: offset, end: offset + size - 1, t: time / timescale, d: dur / timescale });
+        offset += size; time += dur;
+      }
+      return segs;
+    }
+    function attach(video, tracks, opts) {
+      const ms = new MediaSource();
+      const ctrl = new AbortController();
+      let stopped = false, timer = null;
+      video.src = URL.createObjectURL(ms);
+      if (opts.at) video.addEventListener('loadedmetadata', () => { video.currentTime = opts.at; }, { once: true });
+      const list = [tracks.v, tracks.a].filter(Boolean).map(t => ({ t, sb: null, segs: [], next: 0, busy: false, done: false }));
+      const append = (sb, data) => new Promise((res, rej) => {
+        const ok = () => { sb.removeEventListener('updateend', ok); sb.removeEventListener('error', bad); res(); };
+        const bad = () => { sb.removeEventListener('updateend', ok); sb.removeEventListener('error', bad); rej(new Error('append')); };
+        sb.addEventListener('updateend', ok); sb.addEventListener('error', bad);
+        sb.appendBuffer(data);
+      });
+      const segAt = (tr, time) => { const k = tr.segs.findIndex(s => time < s.t + s.d); return k < 0 ? tr.segs.length : k; };
+      const bufferedAhead = (sb) => { const t = video.currentTime; for (let k = 0; k < sb.buffered.length; k++) if (sb.buffered.start(k) <= t + 0.3 && sb.buffered.end(k) > t) return sb.buffered.end(k) - t; return 0; };
+      async function pump(tr) {
+        if (stopped || tr.busy || tr.done) return;
+        if (bufferedAhead(tr.sb) > 30 || tr.next >= tr.segs.length) { if (tr.next >= tr.segs.length && !tr.done) { tr.done = true; finish(); } return; }
+        tr.busy = true;
+        try {
+          const s = tr.segs[tr.next];
+          let data;
+          for (let tries = 0; ; tries++) { try { data = await get(tr.t.url, s.start, s.end, ctrl.signal); break; } catch (e) { if (stopped || tries >= 2) throw e; await new Promise(r => setTimeout(r, 800)); } }
+          if (stopped) return;
+          // keep memory low: drop what is far behind
+          if (tr.sb.buffered.length && video.currentTime - tr.sb.buffered.start(0) > 90 && !tr.sb.updating) await new Promise(r => { tr.sb.addEventListener('updateend', r, { once: true }); tr.sb.remove(0, video.currentTime - 60); });
+          await append(tr.sb, data);
+          tr.next++;
+        } catch (e) { if (!stopped) { stop(); opts.onError && opts.onError(e); } }
+        finally { tr.busy = false; }
+      }
+      function finish() { if (list.every(tr => tr.done) && ms.readyState === 'open' && !list.some(tr => tr.sb.updating)) { try { ms.endOfStream(); } catch (e) {} } }
+      function onSeek() { list.forEach(tr => { tr.done = false; tr.next = segAt(tr, video.currentTime); }); list.forEach(pump); }
+      ms.addEventListener('sourceopen', async () => {
+        try {
+          if (opts.duration) ms.duration = opts.duration;
+          await Promise.all(list.map(async (tr) => {
+            const t = tr.t;
+            tr.sb = ms.addSourceBuffer(`${t.mimeType}; codecs="${t.codec}"`);
+            const head = await get(t.url, 0, t.index[1], ctrl.signal);
+            tr.segs = parseSidx(head, t.index[0], t.index[1]);
+            await append(tr.sb, head.slice(0, t.init[1] + 1));
+            tr.next = segAt(tr, opts.at || 0);
+          }));
+          if (stopped) return;
+          list.forEach(pump);
+          timer = setInterval(() => list.forEach(pump), 400);
+          video.addEventListener('seeking', onSeek);
+        } catch (e) { if (!stopped) { stop(); opts.onError && opts.onError(e); } }
+      }, { once: true });
+      function stop() { stopped = true; clearInterval(timer); ctrl.abort(); video.removeEventListener('seeking', onSeek); }
+      return { stop };
+    }
+    return { attach, parseSidx };
+  })();
+  window.StrovaMSE = StrovaMSE;
 
   window.StrovaPlayer = { create, fmt };
 })();

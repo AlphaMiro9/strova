@@ -94,6 +94,36 @@
       return emoji;
     },
 
+    // Likes ("Gefällt mir"): videos and soap episodes, newest first
+    likes() { return read('likes', []); },
+    isLiked(id) { return Store.likes().some(l => l.id === id); },
+    toggleLike(v) {
+      let list = Store.likes();
+      const on = list.some(l => l.id === v.id);
+      list = on ? list.filter(l => l.id !== v.id) : [Object.assign(slim(v), { at: Date.now(), soap: v.soap || null }), ...list];
+      write('likes', list.slice(0, 1000));
+      return !on;
+    },
+
+    // Soap series subscriptions (Strova Originals + own series): [{id, name, emoji, at}]
+    soapSubs() { return read('soapSubs', []); },
+    isSoapSubbed(id) { return Store.soapSubs().some(s => s.id === id); },
+    toggleSoapSub(series) {
+      let list = Store.soapSubs();
+      const on = list.some(s => s.id === series.id);
+      list = on ? list.filter(s => s.id !== series.id) : [{ id: series.id, name: series.name, emoji: series.emoji || '🎭', at: Date.now() }, ...list];
+      write('soapSubs', list);
+      return !on;
+    },
+    // Episodes already watched: { [episodeId]: at }
+    soapSeen() { return read('soapSeen', {}); },
+    markSoapSeen(id) { const all = Store.soapSeen(); all[id] = Date.now(); write('soapSeen', all); },
+
+    // Self-made soap series: [{id, name, emoji, seed, genre, cast, episodes, at}]
+    mySoaps() { return read('mySoaps', []); },
+    saveMySoap(series) { write('mySoaps', [series, ...Store.mySoaps().filter(s => s.id !== series.id)].slice(0, 100)); },
+    deleteMySoap(id) { write('mySoaps', Store.mySoaps().filter(s => s.id !== id)); },
+
     // Resume positions: { [videoId]: {t, d} }
     position(id) { const p = read('positions', {})[id]; return p || null; },
     setPosition(id, t, d) {
@@ -106,7 +136,7 @@
 
     exportAll() {
       const out = {};
-      ['settings', 'subs', 'history', 'saved', 'reactions', 'positions', 'hidden'].forEach(k => { out[k] = read(k, null); });
+      ['settings', 'subs', 'history', 'saved', 'reactions', 'positions', 'hidden', 'likes', 'soapSubs', 'soapSeen', 'mySoaps', 'tiktoks'].forEach(k => { out[k] = read(k, null); });
       return out;
     },
     importAll(data) {
@@ -115,7 +145,7 @@
         const have = new Set(Store.subs().map(s => s.id));
         write('subs', [...Store.subs(), ...subs.filter(s => !have.has(s.id))]);
       }
-      ['settings', 'subs', 'history', 'saved', 'reactions', 'positions', 'hidden'].forEach(k => { if (data && data[k] != null) write(k, data[k]); });
+      ['settings', 'subs', 'history', 'saved', 'reactions', 'positions', 'hidden', 'likes', 'soapSubs', 'soapSeen', 'mySoaps', 'tiktoks'].forEach(k => { if (data && data[k] != null) write(k, data[k]); });
     },
   };
 

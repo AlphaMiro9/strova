@@ -42,6 +42,7 @@
       enablejsapi: '1', autoplay: opts.autoplay === false ? '0' : '1', start: String(Math.floor(opts.start || 0)),
       rel: '0', playsinline: '1', modestbranding: '1', hl: 'de', cc_lang_pref: 'de',
     });
+    if (opts.loop) { params.set('loop', '1'); params.set('playlist', opts.id); }
     if (/^https?:$/.test(location.protocol)) params.set('origin', location.origin);
     const target = document.createElement('iframe');
     target.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(opts.id)}?${params}`;

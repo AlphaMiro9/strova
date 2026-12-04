@@ -20,12 +20,19 @@ Für Windows (x64 & ARM64), macOS, Linux (x64 & ARM64), Android und als Web-App 
 - Mini-Player, Vollbild „Läuft gerade“ mit Cover, Warteschlange, Shuffle, Wiederholen
 - Lieblingssongs, eigene Playlists, **Radio-Modus** (hängt ähnliche Songs automatisch an)
 
+**Drama** (neu in 1.2 – wie die Kurzdramen auf TikTok)
+- Hochkant-Feed zum Wischen: kostenlose deutsche Kurzdramen der Studios (ReelShort, DramaBox, DramatizeMe …), KI-Soaps – und eigene TikTok-Links über den offiziellen TikTok-Player
+- **Strova Originals**: drei Kurzdrama-Serien mit KI-Bildern, Kamerafahrten, deutschen Untertiteln, Stimmen, Musik und Cliffhangern; Autoplay zur nächsten Folge
+- **Soap-Generator**: Genre (Milliardär & CEO, Klinik, Schule …) und Trope (Rache, geheime Identität, Enemies to Lovers, Gedächtnisverlust …) wählen – Strova schreibt endlos neue Folgen
+- Jede Folge **als Video speichern** (MP4/WebM) und teilen
+- **Liken** und **Abonnieren**: Videos, Kanäle und Soap-Serien
+
 **Stimmungen**
 - Reagiere auf Videos mit 😍 😂 🤯 🥹 😴 🔥 – mit Animation; alles landet in deiner Sammlung
 - Mood-Mixe: Lachen, Chillen, Energie, Staunen, Zocken …
 
 **Einstellungen** (wie LibreTube)
-- Quelle umschalten: **Piped** oder **Invidious**, Instanz wählen/testen, eigene Instanz, automatischer Wechsel bei Ausfall
+- Quelle umschalten: **Piped**, **Invidious** oder **Lokal** (YouTube.js direkt – dieselbe Bibliothek wie FreeTube, in Desktop- und Android-App), Instanz wählen/testen, eigene Instanz, automatischer Wechsel bei Ausfall
 - **Kanäle ausblenden**, Shorts und Livestreams ausblenden
 - Standardqualität & -tempo, Region, Hell/Dunkel
 - Export/Import (versteht auch LibreTube/NewPipe-Abo-Exporte)
@@ -64,4 +71,4 @@ git tag v1.0.1 && git push --tags
 
 ## Rechtliches
 
-Strova ist nicht mit YouTube, Google oder Spotify verbunden. Alle Inhalte gehören ihren Urhebern. SponsorBlock-Daten: [sponsor.ajay.app](https://sponsor.ajay.app) (CC BY-NC-SA 4.0). Lizenz: MIT.
+Strova ist nicht mit YouTube, Google, TikTok oder Spotify verbunden. Kurzdramen und TikToks werden nur über die offiziellen Player eingebettet. Lokale Quelle: [YouTube.js](https://github.com/LuanRT/YouTube.js) (MIT). Bilder der Originals: KI-generiert mit [Pollinations](https://pollinations.ai). Alle Inhalte gehören ihren Urhebern. SponsorBlock-Daten: [sponsor.ajay.app](https://sponsor.ajay.app) (CC BY-NC-SA 4.0). Lizenz: MIT.

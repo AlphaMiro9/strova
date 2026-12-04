@@ -291,6 +291,7 @@
           <div class="reactions" role="group" aria-label="Wie fühlt sich das Video an?">
             ${REACTIONS.map(r => `<button class="reaction ${current === r.e ? 'on' : ''}" data-e="${r.e}" title="${esc(r.name)}" aria-label="${esc(r.name)}" aria-pressed="${current === r.e}">${r.e}</button>`).join('')}
           </div>
+          <button class="btn ${Store.isLiked(id) ? 'on' : ''}" id="likeBtn" aria-pressed="${Store.isLiked(id)}">${Store.isLiked(id) ? '❤️ Gefällt mir' : '🤍 Gefällt mir'}</button>
           <button class="btn" id="saveBtn">${saved ? '🔖 Gespeichert' : '🔖 Später'}</button>
           <button class="btn" id="shareBtn">↗ Teilen</button>
           ${d.uploaderUrl ? '<button class="btn" id="hideBtn" title="Videos dieses Kanals nicht mehr anzeigen">🚫 Kanal ausblenden</button>' : ''}
@@ -303,6 +304,12 @@
       e.currentTarget.textContent = on ? 'Abonniert ✓' : 'Abonnieren';
       e.currentTarget.classList.toggle('primary', !on);
       toast(on ? `${d.uploaderName} abonniert` : 'Abo entfernt');
+    });
+    info.querySelector('#likeBtn').addEventListener('click', (e) => {
+      const b = e.currentTarget, on = Store.toggleLike(d);
+      b.textContent = on ? '❤️ Gefällt mir' : '🤍 Gefällt mir'; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+      if (on) { const r = b.getBoundingClientRect(); burst(r.left + 20, r.top + r.height / 2, '❤️'); }
+      toast(on ? '❤️ Gefällt dir – unter Sammlung → Gefällt mir' : 'Like entfernt');
     });
     info.querySelector('#saveBtn').addEventListener('click', (e) => {
       const on = Store.toggleSaved(d);
@@ -488,12 +495,17 @@
 
   function pageLibrary(tab, sub) {
     tab = tab || 'history';
-    const tabs = [['history', '🕘 Verlauf'], ['saved', '🔖 Später'], ['reactions', '💫 Reaktionen'], ['subs', '📺 Abos']];
+    const tabs = [['history', '🕘 Verlauf'], ['likes', '❤️ Gefällt mir'], ['saved', '🔖 Später'], ['reactions', '💫 Reaktionen'], ['subs', '📺 Abos']];
     let body = '';
     if (tab === 'history') {
       const h = Store.history();
       body = h.length ? `<div class="section"><span class="sub">${h.length} Videos</span><button class="btn danger" id="clearHist">Verlauf löschen</button></div><div class="grid">${grid(h)}</div>`
         : emptyState('🕘', 'Verlauf ist leer', Store.settings().saveHistory ? 'Videos, die du schaust, erscheinen hier.' : 'Der Verlauf ist in den Einstellungen ausgeschaltet.');
+    } else if (tab === 'likes') {
+      const l = Store.likes().filter(x => !x.soap && !String(x.id).startsWith('tt:'));
+      const eps = Store.likes().filter(x => x.soap).length;
+      body = (eps ? `<p class="sub" style="margin-bottom:12px">Dazu ${eps} gelikte Soap-${eps === 1 ? 'Folge' : 'Folgen'} – <a href="#/drama/liked">im Drama-Reiter</a>.</p>` : '') +
+        (l.length ? `<div class="grid">${grid(l)}</div>` : emptyState('🤍', 'Noch nichts geliked', 'Tippe unter einem Video oder im Drama-Feed auf „Gefällt mir“.'));
     } else if (tab === 'saved') {
       const s = Store.saved();
       body = s.length ? `<div class="grid">${grid(s)}</div>` : emptyState('🔖', 'Nichts gespeichert', 'Tippe unter einem Video auf „Später“.');
@@ -738,7 +750,7 @@
 
   async function pageSettings() {
     const s = Store.settings();
-    const be = s.backend === 'invidious' ? 'invidious' : 'piped';
+    const be = s.backend === 'invidious' ? 'invidious' : s.backend === 'local' ? 'local' : 'piped';
     const curInst = be === 'invidious' ? s.invInstance : s.instance;
     const sw = (key, title, text) => `<div class="row"><label for="s_${key}"><b>${title}</b><small>${text}</small></label><span class="switch"><input type="checkbox" id="s_${key}" data-k="${key}" ${s[key] ? 'checked' : ''}><span></span></span></div>`;
     const group = (icon, title) => `<h2 class="set-group">${icon} ${title}</h2>`;
@@ -749,12 +761,13 @@
       <p class="page-sub">Alles wird nur auf diesem Gerät gespeichert. Kein Konto, kein Tracking.</p>
       <div class="panel">
         ${group('🛰️', 'Quelle')}
-        <div class="row"><label><b>Video-Quelle (API)</b><small>Piped oder Invidious – beide laden YouTube ohne Google-Konto</small></label>
-          <div class="seg" role="radiogroup"><button data-be="piped" class="${be === 'piped' ? 'active' : ''}" role="radio" aria-checked="${be === 'piped'}">Piped</button><button data-be="invidious" class="${be === 'invidious' ? 'active' : ''}" role="radio" aria-checked="${be === 'invidious'}">Invidious</button></div></div>
+        <div class="row"><label><b>Video-Quelle (API)</b><small>Piped, Invidious oder „Lokal“ wie FreeTube (YouTube.js, direkt ohne Zwischenserver) – alle ohne Google-Konto</small></label>
+          <div class="seg" role="radiogroup"><button data-be="piped" class="${be === 'piped' ? 'active' : ''}" role="radio" aria-checked="${be === 'piped'}">Piped</button><button data-be="invidious" class="${be === 'invidious' ? 'active' : ''}" role="radio" aria-checked="${be === 'invidious'}">Invidious</button><button data-be="local" class="${be === 'local' ? 'active' : ''}" role="radio" aria-checked="${be === 'local'}">Lokal</button></div></div>
+        ${be === 'local' ? `<div class="row note"><label><b>ℹ️ Lokal (wie FreeTube)</b><small>${Piped.isNativeApp ? 'Strova spricht direkt mit YouTube – mit YouTube.js, derselben Bibliothek wie FreeTube. Klappt etwas nicht, springt Strova automatisch auf Piped/Invidious.' : 'Funktioniert nur in der Desktop- und Android-App: Browser blockieren direkte Anfragen an YouTube. Im Browser nutzt Strova solange Piped.'}</small></label></div>` : ''}
         ${be === 'invidious' && !Piped.isNativeApp ? `<div class="row note"><label><b>ℹ️ Hinweis zu Invidious</b><small>Die meisten öffentlichen Invidious-Server erlauben keinen Zugriff aus dem Browser. In der Desktop- und Android-App von Strova funktioniert Invidious ohne Einschränkung – im Browser nur mit einer Instanz, die das erlaubt (z. B. deine eigene).</small></label></div>` : ''}
-        <div class="row"><label for="s_instance"><b>${be === 'invidious' ? 'Invidious' : 'Piped'}-Instanz</b><small>Fällt sie aus, wechselt Strova automatisch</small></label>
+        <div class="row" ${be === 'local' ? 'hidden' : ''}><label for="s_instance"><b>${be === 'invidious' ? 'Invidious' : 'Piped'}-Instanz</b><small>Fällt sie aus, wechselt Strova automatisch</small></label>
           <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="s_instance"><option>${esc(curInst)}</option></select><button class="btn" id="testInst">Testen</button></span></div>
-        <div class="row"><label for="s_custom"><b>Eigene Instanz</b><small>API-Adresse, z. B. ${be === 'invidious' ? 'https://invidious.example.org' : 'https://pipedapi.example.org'}</small></label><input type="text" id="s_custom" placeholder="https://…" inputmode="url"></div>
+        <div class="row" ${be === 'local' ? 'hidden' : ''}><label for="s_custom"><b>Eigene Instanz</b><small>API-Adresse, z. B. ${be === 'invidious' ? 'https://invidious.example.org' : 'https://pipedapi.example.org'}</small></label><input type="text" id="s_custom" placeholder="https://…" inputmode="url"></div>
         <div class="row"><label for="s_region"><b>Region für Trends</b><small>Welche Trends du auf der Startseite siehst</small></label><select id="s_region">${Object.entries(REGIONS).map(([k, v]) => `<option value="${k}" ${k === s.region ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
 
         ${group('🎨', 'Darstellung')}
@@ -806,7 +819,7 @@
       if (i.dataset.k === 'sponsorBlock') view.querySelector('.sb-cats').hidden = !i.checked;
     }));
     view.querySelectorAll('[data-be]').forEach(b => b.addEventListener('click', () => {
-      Store.setSetting('backend', b.dataset.be); toast('Quelle: ' + (b.dataset.be === 'invidious' ? 'Invidious' : 'Piped')); pageSettings();
+      Store.setSetting('backend', b.dataset.be); toast('Quelle: ' + ({ invidious: 'Invidious', local: 'Lokal (YouTube.js)' }[b.dataset.be] || 'Piped')); pageSettings();
     }));
     view.querySelectorAll('[data-sb]').forEach(b => b.addEventListener('click', () => {
       const cur = new Set(Store.settings().sbCategories);
@@ -864,7 +877,7 @@
     });
 
     const sel = document.getElementById('s_instance');
-    const list = await Piped.instances(be);
+    const list = await Piped.instances(be === 'local' ? 'piped' : be);
     if (!document.body.contains(sel)) return;
     const urls = list.map(i => i.url);
     sel.innerHTML = (urls.includes(curInst) ? '' : `<option value="${esc(curInst)}">${esc(curInst)}</option>`) +
@@ -877,6 +890,7 @@
   function route() {
     const token = ++routeToken;
     if (player) { player.destroy(); player = null; }
+    if (window.Drama) Drama.leave();
     document.title = 'Strova';
     const hash = location.hash.replace(/^#/, '') || '/';
     const [path, query] = hash.split('?');
@@ -892,6 +906,7 @@
     switch (top) {
       case 'home': return pageHome(token);
       case 'music': return pageMusic(parts[1], parts[2], params, token);
+      case 'drama': return Drama.page(parts[1], view, token);
       case 'moods': return pageMoods();
       case 'mood': return pageMood(parts[1], token);
       case 'search': return pageSearch(params.get('q') || '', params.get('f'), token);
@@ -987,7 +1002,10 @@
     if (a && opener && /^https?:/i.test(a.href)) { e.preventDefault(); opener.openUrl(a.href); }
   });
 
-  window.STROVA_VERSION = '1.1.1';
+  // small UI toolkit for the other page modules (drama.js, soaps.js)
+  window.StrovaUI = { esc, num, toast, burst, setView, emptyState, errorState, bindRetry, videoCard, grid, skeletonGrid };
+
+  window.STROVA_VERSION = '1.2.0';
   applyTheme();
   route();
 

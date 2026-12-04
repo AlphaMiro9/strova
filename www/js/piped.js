@@ -27,7 +27,8 @@
   };
   const instanceLists = {};
 
-  const backend = () => (Store.settings().backend === 'invidious' ? 'invidious' : 'piped');
+  // 'local' = YouTube.js directly, like FreeTube (only in the apps – browsers block it)
+  const backend = () => { const b = Store.settings().backend; return b === 'invidious' ? 'invidious' : (b === 'local' && isNativeApp && window.StrovaLocal) ? 'local' : 'piped'; };
   const baseOf = (b) => (b === 'invidious' ? Store.settings().invInstance : Store.settings().instance).replace(/\/$/, '');
   const settingKey = (b) => (b === 'invidious' ? 'invInstance' : 'instance');
 
@@ -258,7 +259,12 @@
     return Math.round(parseFloat(m[1].replace(',', '.')) * ({ K: 1e3, M: 1e6, B: 1e9 }[(m[2] || '').toUpperCase()] || 1));
   }
 
-  const impl = () => (backend() === 'invidious' ? I : P);
+  /** Local source with an automatic fallback to Piped if YouTube.js fails for a call. */
+  const LOCAL = new Proxy({}, { get: (_, k) => async (...args) => {
+    try { return await window.StrovaLocal[k](...args); }
+    catch (e) { console.warn('[Strova] lokal fehlgeschlagen:', k, e); if (k === 'streams') throw e; return P[k](...args); }
+  } });
+  const impl = () => { const b = backend(); return b === 'invidious' ? I : b === 'local' ? LOCAL : P; };
 
   // ───────── Content filters (hidden channels, shorts, live) ─────────
   function visible(v) {
@@ -293,9 +299,11 @@
         try { d = await impl().streams(id); }
         catch (err) {
           // the other source – in a browser only if it is Piped (public Invidious servers refuse browser access)
-          const other = backend() === 'invidious' ? P : (isNativeApp ? I : null);
-          try { if (!other) throw err; d = await other.streams(id); }
-          catch (e2) { blockedUntil = Date.now() + 4 * 60 * 1000; err.blocked = true; throw err; }
+          // apps: Piped → Invidious → YouTube.js direct (FreeTube's way); browser: Invidious → Piped
+          const b = backend();
+          const others = isNativeApp ? [P, I, window.StrovaLocal].filter(x => x && x !== impl() && !(b === 'local' && x === window.StrovaLocal)) : (b === 'invidious' ? [P] : []);
+          for (const o of others) { try { d = await o.streams(id); break; } catch (e2) { /* next */ } }
+          if (!d) { blockedUntil = Date.now() + 4 * 60 * 1000; err.blocked = true; throw err; }
         }
       }
       blockedUntil = 0;
