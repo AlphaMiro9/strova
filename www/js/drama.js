@@ -59,8 +59,14 @@
   };
 
   // TikToks the user added (played with TikTok's official embed player)
-  // No starter list: official TikTok dramas in German weren't findable (mostly app ads / re-uploads) – users add links.
-  const DEFAULT_TIKTOKS = [];
+  // Starter list: clips from the official studio accounts (DramaBox US, ReelShort), checked via TikTok's oEmbed.
+  // English (partly with subtitles) – official German TikTok dramas weren't findable. Users add more by link.
+  const DEFAULT_TIKTOKS = [
+    { id: '7657488995156282654', title: 'Deine Ex-Frau ist eine Milliardärserbin (englisch)', author: 'DramaBox' },
+    { id: '7652186728224132383', title: 'Fall for You Twice – sie verließ ihn, jetzt ist er der gefürchtete Erbe (englisch)', author: 'DramaBox' },
+    { id: '7392468554462858538', title: 'Return of the Lost Heiress – die verschollene Erbin (englisch)', author: 'ReelShort' },
+    { id: '7533488652404542733', title: 'ReelShort – Drama-Clip (englisch)', author: 'ReelShort' },
+  ];
   const tiktoks = () => { try { const raw = localStorage.getItem('strova.tiktoks'); return raw == null ? DEFAULT_TIKTOKS.slice() : JSON.parse(raw); } catch (e) { return []; } };
   const saveTiktoks = (l) => { try { localStorage.setItem('strova.tiktoks', JSON.stringify(l.slice(0, 300))); } catch (e) {} };
   const tiktokId = (u) => { const m = /tiktok\.com\/.*?\/video\/(\d{8,})/.exec(u || '') || /^(\d{15,})$/.exec(String(u || '').trim()); return m ? m[1] : ''; };
