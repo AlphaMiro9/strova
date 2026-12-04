@@ -23,6 +23,7 @@
     if (feedState.io) feedState.io.disconnect();
     feedState.players.forEach(p => { try { p.destroy(); } catch (e) {} });
     document.removeEventListener('keydown', feedState.onKey);
+    if (feedState.fit) window.removeEventListener('resize', feedState.fit);
     feedState = null;
     document.body.classList.remove('drama-feed-open');
   }
@@ -58,7 +59,9 @@
   };
 
   // TikToks the user added (played with TikTok's official embed player)
-  const tiktoks = () => { try { return JSON.parse(localStorage.getItem('strova.tiktoks') || '[]'); } catch (e) { return []; } };
+  // No starter list: official TikTok dramas in German weren't findable (mostly app ads / re-uploads) – users add links.
+  const DEFAULT_TIKTOKS = [];
+  const tiktoks = () => { try { const raw = localStorage.getItem('strova.tiktoks'); return raw == null ? DEFAULT_TIKTOKS.slice() : JSON.parse(raw); } catch (e) { return []; } };
   const saveTiktoks = (l) => { try { localStorage.setItem('strova.tiktoks', JSON.stringify(l.slice(0, 300))); } catch (e) {} };
   const tiktokId = (u) => { const m = /tiktok\.com\/.*?\/video\/(\d{8,})/.exec(u || '') || /^(\d{15,})$/.exec(String(u || '').trim()); return m ? m[1] : ''; };
   function tiktokItem(t) {
@@ -107,6 +110,7 @@
     const liked = Store.isLiked(v.id), subbed = v.uploaderUrl && Store.isSubbed(v.uploaderUrl);
     if (v.tiktok) return `<section class="ditem" data-i="${i}" data-id="${esc(v.id)}">
       <div class="dframe tt"><div class="dplay">▶</div><span class="ttbadge">🎵 TikTok</span></div>
+      <div class="dinfo"><div class="dch"><b>${esc(v.uploaderName)}</b></div><p>${esc(v.title)}</p></div>
       <div class="drail">
         <button data-act="like" class="${liked ? 'on' : ''}" aria-label="Gefällt mir"><span>${liked ? '❤️' : '🤍'}</span><small>${liked ? 'Geliked' : 'Like'}</small></button>
         <button data-act="watch" aria-label="Auf TikTok öffnen"><span>🎵</span><small>TikTok</small></button>
@@ -115,7 +119,7 @@
     </section>`;
     return `<section class="ditem" data-i="${i}" data-id="${esc(v.id)}">
       <div class="dbg" style="background-image:url('${esc(v.thumbnail)}')"></div>
-      <div class="dframe"><img src="${esc(v.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer"><div class="dplay">▶</div></div>
+      <div class="dframe ${v.isShort ? '' : 'wide'}"><img src="${esc(v.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer"><div class="dplay">▶</div></div>
       <div class="dinfo">
         <div class="dch">${v.uploaderAvatar ? `<img src="${esc(v.uploaderAvatar)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar-letter">${esc((v.uploaderName || '?').charAt(0).toUpperCase())}</span>`}
           ${v.uploaderUrl ? `<a href="#/channel/${esc(v.uploaderUrl)}"><b>${esc(v.uploaderName)}</b></a><button class="dsub ${subbed ? 'on' : ''}" data-act="sub">${subbed ? 'Abonniert ✓' : 'Abonnieren'}</button>` : `<b>${esc(v.uploaderName)}</b>`}</div>
@@ -215,6 +219,12 @@
     state.items = mixed;
     const feed = document.getElementById('dfeed');
     feed.innerHTML = mixed.map(feedItemHtml).join('');
+    state.fit = () => {
+      const navBottom = matchMedia('(max-width: 900px)').matches ? (document.getElementById('nav').offsetHeight + 8) : 16;
+      feed.style.height = Math.max(320, window.innerHeight - feed.getBoundingClientRect().top - navBottom) + 'px';
+    };
+    state.fit();
+    window.addEventListener('resize', state.fit);
 
     const activate = async (sec) => {
       const i = +sec.dataset.i; if (state.active === i) return;
