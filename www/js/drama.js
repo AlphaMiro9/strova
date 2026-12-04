@@ -58,20 +58,38 @@
     tiktok: { label: '🎵 TikTok' },
   };
 
-  // TikToks the user added (played with TikTok's official embed player)
-  // Starter list: clips from the official studio accounts (DramaBox US, ReelShort), checked via TikTok's oEmbed.
-  // English (partly with subtitles) – official German TikTok dramas weren't findable. Users add more by link.
-  const DEFAULT_TIKTOKS = [
-    { id: '7657488995156282654', title: 'Deine Ex-Frau ist eine Milliardärserbin (englisch)', author: 'DramaBox' },
-    { id: '7652186728224132383', title: 'Fall for You Twice – sie verließ ihn, jetzt ist er der gefürchtete Erbe (englisch)', author: 'DramaBox' },
-    { id: '7392468554462858538', title: 'Return of the Lost Heiress – die verschollene Erbin (englisch)', author: 'ReelShort' },
-    { id: '7533488652404542733', title: 'ReelShort – Drama-Clip (englisch)', author: 'ReelShort' },
-  ];
-  const tiktoks = () => { try { const raw = localStorage.getItem('strova.tiktoks'); return raw == null ? DEFAULT_TIKTOKS.slice() : JSON.parse(raw); } catch (e) { return []; } };
-  const saveTiktoks = (l) => { try { localStorage.setItem('strova.tiktoks', JSON.stringify(l.slice(0, 300))); } catch (e) {} };
+  // ───────── TikToks (played with TikTok's official embed player) ─────────
+  // 1) Shared list for ALL Strova apps: drama-tiktoks.json on the Strova website (only editable via the GitHub repo).
+  // 2) The user's own links (only on this device).
+  const SHARED_URL = 'https://alphamiro9.github.io/strova/app/drama-tiktoks.json';
+  let sharedCache = null;
+  const readLS = (k, d) => { try { const r = localStorage.getItem(k); return r == null ? d : JSON.parse(r); } catch (e) { return d; } };
+  const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  async function sharedTiktoks() {
+    if (sharedCache) return sharedCache;
+    const pick = (d) => (d && Array.isArray(d.tiktoks) ? d.tiktoks.filter(t => /^[0-9]{8,}$/.test(String(t.id))) : null);
+    for (const url of [SHARED_URL + '?t=' + Math.floor(Date.now() / 6e5), 'drama-tiktoks.json']) { // website first (newest), bundled copy as fallback
+      try {
+        const r = await fetch(url, { cache: 'no-store' });
+        const list = r.ok ? pick(await r.json()) : null;
+        if (list) { sharedCache = list; writeLS('strova.tiktoksShared', list); return list; }
+      } catch (e) { /* offline – try next */ }
+    }
+    return (sharedCache = readLS('strova.tiktoksShared', []));
+  }
+  const ownTiktoks = () => readLS('strova.tiktoks', []);
+  const saveTiktoks = (l) => writeLS('strova.tiktoks', l.slice(0, 300));
+  const hiddenTiktoks = () => readLS('strova.tiktoksHidden', []);
+  async function tiktoks() {
+    const hidden = new Set(hiddenTiktoks());
+    const own = ownTiktoks().map(t => Object.assign({}, t, { own: true }));
+    const seen = new Set(own.map(t => t.id));
+    const shared = (await sharedTiktoks()).filter(t => !seen.has(String(t.id)));
+    return [...own, ...shared].filter(t => !hidden.has(String(t.id)));
+  }
   const tiktokId = (u) => { const m = /tiktok\.com\/.*?\/video\/(\d{8,})/.exec(u || '') || /^(\d{15,})$/.exec(String(u || '').trim()); return m ? m[1] : ''; };
   function tiktokItem(t) {
-    return { type: 'video', tiktok: true, id: 'tt:' + t.id, ttid: t.id, title: t.title || 'TikTok-Video', uploaderName: t.author || 'TikTok', uploaderUrl: '', thumbnail: '', duration: 0, isShort: true };
+    return { type: 'video', tiktok: true, id: 'tt:' + t.id, ttid: String(t.id), title: t.title || 'TikTok-Video', uploaderName: (t.author || 'TikTok') + (t.own ? ' · von dir' : ' · Strova-Auswahl'), uploaderUrl: '', thumbnail: '', duration: 0, isShort: true };
   }
 
   async function searchMany(queries, keep, maxDur) {
@@ -89,7 +107,7 @@
   const shortsFirst = (arr) => dayShuffle(arr).sort((a, b) => (b.isShort ? 1 : 0) - (a.isShort ? 1 : 0));
 
   async function loadFeedItems(cat) {
-    const tt = tiktoks().map(tiktokItem);
+    const tt = (await tiktoks()).map(tiktokItem);
     if (cat === 'tiktok') return tt;
     if (cat === 'kurz') return dayShuffle(await searchMany(dayShuffle(KURZ_QUERIES).slice(0, 4), isKurzdrama, 0)).slice(0, 60);
     if (cat === 'ki') return shortsFirst(await searchMany(dayShuffle(QUERIES).slice(0, 4), isAiDrama, 900)).slice(0, 60);
@@ -188,7 +206,8 @@
       if (r.ok) { const d = await r.json(); title = d.title || ''; author = d.author_name || ''; if (!id) id = String(d.embed_product_id || ''); }
     } catch (e) { /* offline or blocked – the id from the link is enough */ }
     if (!id) { UI().toast('Das ist kein TikTok-Video-Link'); return; }
-    saveTiktoks([{ id, title, author, at: Date.now() }, ...tiktoks().filter(t => t.id !== id)]);
+    saveTiktoks([{ id, title, author, at: Date.now() }, ...ownTiktoks().filter(t => t.id !== id)]);
+    writeLS('strova.tiktoksHidden', hiddenTiktoks().filter(h => h !== id));
     UI().toast('🎵 TikTok hinzugefügt');
     location.hash = '#/drama?cat=tiktok';
     if (/cat=tiktok/.test(location.hash)) window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -270,7 +289,11 @@
         });
         UI().toast(on ? `${v.uploaderName} abonniert` : 'Abo entfernt');
       } else if (act === 'watch' && v.tiktok) window.open('https://www.tiktok.com/@/video/' + v.ttid, '_blank', 'noopener');
-      else if (act === 'remove' && v.tiktok) { saveTiktoks(tiktoks().filter(t => t.id !== v.ttid)); sec.remove(); UI().toast('Aus dem Feed entfernt'); }
+      else if (act === 'remove' && v.tiktok) {
+        saveTiktoks(ownTiktoks().filter(t => t.id !== v.ttid));
+        writeLS('strova.tiktoksHidden', [...new Set([...hiddenTiktoks(), v.ttid])]); // shared clips are only hidden on this device
+        sec.remove(); UI().toast('Aus deinem Feed entfernt');
+      }
       else if (act === 'watch') location.hash = '#/watch/' + v.id;
       else if (act === 'share') {
         const url = 'https://www.youtube.com/watch?v=' + v.id;

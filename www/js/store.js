@@ -136,7 +136,7 @@
 
     exportAll() {
       const out = {};
-      ['settings', 'subs', 'history', 'saved', 'reactions', 'positions', 'hidden', 'likes', 'soapSubs', 'soapSeen', 'mySoaps', 'tiktoks'].forEach(k => { out[k] = read(k, null); });
+      ['settings', 'subs', 'history', 'saved', 'reactions', 'positions', 'hidden', 'likes', 'soapSubs', 'soapSeen', 'mySoaps', 'tiktoks', 'tiktoksHidden'].forEach(k => { out[k] = read(k, null); });
       return out;
     },
     importAll(data) {
@@ -145,7 +145,7 @@
         const have = new Set(Store.subs().map(s => s.id));
         write('subs', [...Store.subs(), ...subs.filter(s => !have.has(s.id))]);
       }
-      ['settings', 'subs', 'history', 'saved', 'reactions', 'positions', 'hidden', 'likes', 'soapSubs', 'soapSeen', 'mySoaps', 'tiktoks'].forEach(k => { if (data && data[k] != null) write(k, data[k]); });
+      ['settings', 'subs', 'history', 'saved', 'reactions', 'positions', 'hidden', 'likes', 'soapSubs', 'soapSeen', 'mySoaps', 'tiktoks', 'tiktoksHidden'].forEach(k => { if (data && data[k] != null) write(k, data[k]); });
     },
   };
 

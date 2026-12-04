@@ -1,0 +1,10 @@
+{
+  "info": "Gemeinsame Drama-Liste für alle Strova-Apps. Jede App lädt diese Datei automatisch. Neuer Eintrag: TikTok-Video-ID (die Zahl nach /video/ im Link), Titel und Konto. Nur offizielle Clips eintragen.",
+  "updated": "2026-12-04",
+  "tiktoks": [
+    { "id": "7657488995156282654", "title": "Deine Ex-Frau ist eine Milliardärserbin (englisch)", "author": "DramaBox" },
+    { "id": "7652186728224132383", "title": "Fall for You Twice – sie verließ ihn, jetzt ist er der gefürchtete Erbe (englisch)", "author": "DramaBox" },
+    { "id": "7392468554462858538", "title": "Return of the Lost Heiress – die verschollene Erbin (englisch)", "author": "ReelShort" },
+    { "id": "7533488652404542733", "title": "ReelShort – Drama-Clip (englisch)", "author": "ReelShort" }
+  ]
+}
