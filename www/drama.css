@@ -258,3 +258,7 @@ iframe.dmedia { border: 0; }
 .dplayer .player { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; margin: 0; }
 .dplayer .player video { object-fit: contain; }
 .dframe.busy .dplay { animation: spin .9s linear infinite; border-top-color: var(--accent-2); }
+/* TikTok clip full screen in Strova's own player */
+.tt-full-box { position: relative; display: flex; align-items: center; justify-content: center; }
+.tt-full-box .player { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; margin: 0; }
+.tt-full-box .player video { object-fit: contain; }

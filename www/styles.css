@@ -420,3 +420,22 @@ h1, h2, h3 { letter-spacing: -.02em; margin: 0; }
   .mood { height: 104px; }
   .mood .emo { font-size: 42px; }
 }
+
+/* Player controls sized by the player's own width (see fitControls in player.js) */
+.p-controls { min-width: 0; }
+.p-time { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.player.p-narrow .p-btn { width: 36px; height: 36px; }
+.player.p-narrow .p-btn svg { width: 22px; height: 22px; }
+.player.p-narrow .p-btn[data-a="back"], .player.p-narrow .p-btn[data-a="fwd"], .player.p-narrow .p-vol { display: none; }
+.player.p-narrow .p-time { font-size: 12px; margin: 0 4px; }
+.player.p-tiny .p-controls { gap: 0; }
+.player.p-tiny .p-btn { width: 32px; height: 32px; }
+.player.p-tiny .p-btn svg { width: 20px; height: 20px; }
+.player.p-tiny .p-btn[data-a="pip"] { display: none; }
+.player.p-tiny .p-time { font-size: 11px; margin: 0 2px; }
+.player.p-micro .p-btn[data-a="mute"], .player.p-micro .p-volwrap { display: none; }
+.player.p-tiny .p-menu { right: 6px; left: 6px; min-width: 0; bottom: 56px; }
+.player.p-tiny .p-bar { padding: 0 8px 6px; }
+.p-btn[hidden] { display: none; }
+.player.p-micro .p-time { font-size: 10px; letter-spacing: -.2px; }
+.player.p-micro .p-bar { padding: 0 6px 4px; }

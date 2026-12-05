@@ -22,15 +22,70 @@
   function shareLink(title, url) {
     (navigator.share ? navigator.share({ title, url }) : navigator.clipboard.writeText(url).then(() => UI().toast('Strova-Link kopiert'))).catch(() => {});
   }
-  /** TikTok clip full screen inside Strova (official TikTok player). */
+  // ───────── TikTok clips in Strova's own player ─────────
+  // The video file is looked up via tikwm.com (public TikTok stream lookup, like ProxiTok) and streamed straight
+  // from TikTok's CDN into the Strova player – no redirect to the TikTok app. TikTok's embed only as last resort.
+  const ttCache = new Map();
+  function tiktokStream(ttid) {
+    if (ttCache.has(ttid)) return ttCache.get(ttid);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 9000);
+    const p = fetch('https://www.tikwm.com/api/?hd=1&url=' + encodeURIComponent('https://www.tiktok.com/@strova/video/' + ttid), { signal: ctrl.signal, referrerPolicy: 'no-referrer' })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+      .then(j => {
+        const d = j && j.code === 0 && j.data;
+        const url = d && (d.hdplay || d.play);
+        if (!url) throw new Error((j && j.msg) || 'Kein Stream');
+        const abs = (u) => (u && u.startsWith('/') ? 'https://www.tikwm.com' + u : u);
+        return { url: abs(url), alt: abs(d.play), cover: abs(d.origin_cover || d.cover), duration: d.duration || 0, title: d.title || '', author: (d.author && d.author.nickname) || '' };
+      })
+      .finally(() => clearTimeout(timer));
+    p.catch(() => ttCache.delete(ttid));
+    ttCache.set(ttid, p);
+    setTimeout(() => ttCache.delete(ttid), 30 * 60 * 1000); // CDN links expire
+    return p;
+  }
+  /** Plays a TikTok clip in Strova's player inside host. Falls back to TikTok's embed (sandboxed: no redirects). */
+  async function tiktokPlayer(host, v, opts = {}) {
+    let s = null;
+    try { s = await tiktokStream(v.ttid); } catch (e) { s = null; }
+    if (opts.cancelled && opts.cancelled()) return null;
+    const embed = () => {
+      host.innerHTML = '';
+      const ifr = document.createElement('iframe');
+      ifr.className = 'dmedia';
+      ifr.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(v.ttid)}?autoplay=1&loop=1&controls=1&description=0&music_info=0&rel=0`;
+      ifr.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
+      // no allow-top-navigation / allow-popups → taps can't send you to the TikTok app or website
+      ifr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+      ifr.title = 'TikTok-Video';
+      host.appendChild(ifr);
+      return { destroy() { ifr.remove(); }, pause() {}, play() {} };
+    };
+    if (!s) return embed();
+    const data = {
+      id: v.id, title: v.title || s.title, uploaderName: s.author || v.uploaderName, uploaderUrl: '', thumbnail: s.cover, duration: s.duration,
+      videoStreams: [s.url, s.alt].filter((u, i, a) => u && a.indexOf(u) === i).map((url, i) => ({ url, mimeType: 'video/mp4', quality: i ? '720p' : '1080p', videoOnly: false, codec: 'avc1' })),
+      audioStreams: [], subtitles: [], related: [], live: false, source: 'tiktok',
+    };
+    let inner = null;
+    const p = StrovaPlayer.create(host, { data, startAt: 0, autoplay: true, feed: !!opts.feed, loop: true, onFatal: () => setTimeout(() => { p.destroy(); inner = embed(); }, 0) });
+    inner = { destroy() { p.destroy(); }, pause() { p.video.pause(); }, play() { p.video.play().catch(() => {}); } };
+    return { destroy() { inner && inner.destroy(); }, pause() { inner && inner.pause(); }, play() { inner && inner.play(); } };
+  }
+
+  /** TikTok clip full screen inside Strova (own player). */
   function tiktokFull(v) {
     document.querySelectorAll('.tt-full').forEach(e => e.remove());
     const el = document.createElement('div');
     el.className = 'tt-full';
-    el.innerHTML = `<div class="tt-full-box"><iframe src="https://www.tiktok.com/player/v1/${encodeURIComponent(v.ttid)}?autoplay=1&loop=1&controls=1&description=1&music_info=1&rel=0" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" title="TikTok-Video"></iframe></div><button class="soap-x" aria-label="Schließen">✕</button>`;
+    el.innerHTML = `<div class="tt-full-box"><div class="p-spinner"></div></div><button class="soap-x" aria-label="Schließen">✕</button>`;
     document.body.appendChild(el);
     if (feedState) feedState.players.forEach(p => p.pause && p.pause());
-    const close = () => { el.remove(); document.removeEventListener('keydown', onKey); };
+    let open = true, ctl = null;
+    const box = el.querySelector('.tt-full-box');
+    tiktokPlayer(box, v, { cancelled: () => !open }).then(c => { box.querySelector('.p-spinner') && box.querySelector('.p-spinner').remove(); if (open) ctl = c; else if (c) c.destroy(); });
+    const close = () => { open = false; if (ctl) ctl.destroy(); el.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     el.querySelector('.soap-x').addEventListener('click', close);
     el.addEventListener('click', (e) => { if (e.target === el) close(); });
@@ -184,14 +239,17 @@
     const frame = sec.querySelector('.dframe');
     if (!frame || frame.querySelector('.dmedia')) return null;
     let ctl = null;
-    if (v.tiktok) { // TikTok's official embed player
-      const ifr = document.createElement('iframe');
-      ifr.className = 'dmedia';
-      ifr.src = `https://www.tiktok.com/player/v1/${encodeURIComponent(v.ttid)}?autoplay=1&loop=1&controls=1&description=1&music_info=1&rel=0`;
-      ifr.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
-      ifr.title = 'TikTok-Video';
-      frame.appendChild(ifr); frame.classList.add('playing');
-      return { destroy() { ifr.remove(); }, pause() {}, play() {} };
+    if (v.tiktok) { // Strova's own player (TikTok's embed only as last resort)
+      const st = feedState;
+      frame.classList.add('busy');
+      const host = document.createElement('div');
+      host.className = 'dmedia dplayer';
+      frame.appendChild(host);
+      const c = await tiktokPlayer(host, v, { feed: true, cancelled: () => !st || st.dead || feedState !== st });
+      frame.classList.remove('busy');
+      if (!c) { host.remove(); return null; }
+      frame.classList.add('playing');
+      return { destroy() { c.destroy(); host.remove(); }, pause() { c.pause(); }, play() { c.play(); } };
     }
     // Strova's own player (Piped → Invidious → YouTube.js "Lokal" in the apps); YouTube's player only as last resort
     const state = feedState;

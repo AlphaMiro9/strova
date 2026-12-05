@@ -34,7 +34,7 @@
     el.tabIndex = 0;
     el.setAttribute('aria-label', 'Videoplayer');
     el.innerHTML = `
-      <video playsinline webkit-playsinline preload="metadata"${Piped.backend() === 'piped' && data.source !== 'local' ? ' crossorigin="anonymous"' : ''}></video>
+      <video playsinline webkit-playsinline preload="metadata"${Piped.backend() === 'piped' && data.source !== 'local' && data.source !== 'tiktok' ? ' crossorigin="anonymous"' : ''}></video>
       <div class="p-center"><div class="p-spinner"></div><div class="p-big"></div></div>
       <div class="p-seekhint left">« 10 s</div><div class="p-seekhint right">10 s »</div>
       <div class="p-overlay">
@@ -69,6 +69,11 @@
     const played = $('.p-played'), buf = $('.p-buf'), knob = $('.p-knob'), tip = $('.p-tip');
     const timeEl = $('.p-time');
     const btn = (a) => el.querySelector(`[data-a="${a}"]`);
+    // Controls adapt to the player's OWN width (narrow 9:16 feed players, phones, small windows) – nothing gets cut off
+    const fitControls = () => { const w = el.clientWidth; if (!w) return; el.classList.toggle('p-narrow', w < 560); el.classList.toggle('p-tiny', w < 400); el.classList.toggle('p-micro', w < 290); };
+    let sizeObs = null;
+    if (window.ResizeObserver) { sizeObs = new ResizeObserver(fitControls); sizeObs.observe(el); } else window.addEventListener('resize', fitControls);
+    requestAnimationFrame(fitControls);
     let hls = null, menu = null, hideTimer = null, destroyed = false, saveTimer = null;
     let currentSource = null, hlsLevel = -1, activeCaption = -1, mse = null;
 
@@ -523,6 +528,7 @@
       destroy() {
         destroyed = true;
         savePos();
+        if (sizeObs) sizeObs.disconnect(); else window.removeEventListener('resize', fitControls);
         if (window.StrovaNative) StrovaNative.stop('video');
         clearInterval(saveTimer); clearTimeout(hideTimer);
         document.removeEventListener('keydown', onKey);
