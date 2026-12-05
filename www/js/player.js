@@ -90,7 +90,8 @@
     if (data.source === 'local') {
       // YouTube.js streams (like FreeTube): streamed in byte-range pieces through Media Source Extensions
       const ok = (t) => t && t.url && t.init && t.index && window.MediaSource && MediaSource.isTypeSupported(`${t.mimeType}; codecs="${t.codec}"`);
-      const aud = (data.audioStreams || []).filter(ok).sort((x, y) => (y.bitrate || 0) - (x.bitrate || 0))[0];
+      // MP4 only: the chunked player reads the MP4 segment index (sidx) – WebM/Opus has none
+      const aud = (data.audioStreams || []).filter(a => ok(a) && /mp4/i.test(a.mimeType || "")).sort((x, y) => (y.bitrate || 0) - (x.bitrate || 0))[0];
       const have = new Set();
       if (aud) (data.videoStreams || []).filter(s => s.videoOnly && ok(s) && /avc1/i.test(s.codec) && (parseInt(s.quality) || 0) <= 1080)
         .sort((x, y) => (parseInt(y.quality) || 0) - (parseInt(x.quality) || 0) || (y.bitrate || 0) - (x.bitrate || 0))
@@ -551,13 +552,17 @@
     const nativeFetch = window.__TAURI__ && window.__TAURI__.http && window.__TAURI__.http.fetch;
     async function get(url, a, b, signal) {
       const u = url + (url.includes('?') ? '&' : '?') + 'range=' + a + '-' + b;
-      const r = nativeFetch ? await nativeFetch(u, { method: 'GET', signal }) : await fetch(u, { signal, referrerPolicy: 'no-referrer' });
+      // Origin '' = send no Origin (the app's own one makes YouTube answer 403)
+      const r = nativeFetch ? await nativeFetch(u, { method: 'GET', signal, headers: { Origin: '' } }) : await fetch(u, { signal, referrerPolicy: 'no-referrer' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return new Uint8Array(await r.arrayBuffer());
     }
     function parseSidx(buf, at, indexEnd) {
       const dv = new DataView(buf.buffer, buf.byteOffset + at);
-      if (String.fromCharCode(buf[at + 4], buf[at + 5], buf[at + 6], buf[at + 7]) !== 'sidx') throw new Error('kein sidx');
+      if (String.fromCharCode(buf[at + 4], buf[at + 5], buf[at + 6], buf[at + 7]) !== 'sidx') {
+        const head = String.fromCharCode(...buf.slice(4, 8)); const atTxt = String.fromCharCode(...buf.slice(at + 4, at + 8));
+        throw new Error(`kein sidx (Länge ${buf.length}, Index ab ${at}, Anfang "${head}", an Stelle "${atTxt}")`);
+      }
       const version = dv.getUint8(8);
       const timescale = dv.getUint32(16);
       let p = 20, time, first;
@@ -601,7 +606,7 @@
           if (tr.sb.buffered.length && video.currentTime - tr.sb.buffered.start(0) > 90 && !tr.sb.updating) await new Promise(r => { tr.sb.addEventListener('updateend', r, { once: true }); tr.sb.remove(0, video.currentTime - 60); });
           await append(tr.sb, data);
           tr.next++;
-        } catch (e) { if (!stopped) { stop(); opts.onError && opts.onError(e); } }
+        } catch (e) { if (window.__diagErrs) window.__diagErrs.push('MSE Teil: ' + (e && e.message || e)); if (!stopped) { stop(); opts.onError && opts.onError(e); } }
         finally { tr.busy = false; }
       }
       function finish() { if (list.every(tr => tr.done) && ms.readyState === 'open' && !list.some(tr => tr.sb.updating)) { try { ms.endOfStream(); } catch (e) {} } }
@@ -621,7 +626,7 @@
           list.forEach(pump);
           timer = setInterval(() => list.forEach(pump), 400);
           video.addEventListener('seeking', onSeek);
-        } catch (e) { if (!stopped) { stop(); opts.onError && opts.onError(e); } }
+        } catch (e) { if (window.__diagErrs) window.__diagErrs.push('MSE start: ' + (e && e.message || e)); if (!stopped) { stop(); opts.onError && opts.onError(e); } }
       }, { once: true });
       function stop() { stopped = true; clearInterval(timer); ctrl.abort(); video.removeEventListener('seeking', onSeek); }
       return { stop };

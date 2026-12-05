@@ -542,6 +542,56 @@
     }
   }
 
+  /** Hidden test page (#/diag): checks the FreeTube way (YouTube.js) right inside this app. */
+  async function pageDiag() {
+    setView(`<h1 class="page-title">Wiedergabe-Test</h1><pre id="diag" class="panel" style="white-space:pre-wrap;font-size:13px;max-width:900px">Teste …</pre>`);
+    const out = document.getElementById('diag');
+    const log = (t) => { out.textContent += String.fromCharCode(10) + t; };
+    out.textContent = `Strova ${window.STROVA_VERSION} · ${window.__TAURI__ ? 'Desktop-App' : (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) ? 'Android-App' : 'Browser'} · Quelle: ${Piped.backend()} · App: ${Piped.isNativeApp}`;
+    if (!window.StrovaLocal) { log('YouTube.js (Lokal) nicht verfügbar'); return; }
+    window.__diagErrs = [];
+    window.addEventListener('error', (e) => window.__diagErrs.push(e.message));
+    window.addEventListener('unhandledrejection', (e) => window.__diagErrs.push('Promise: ' + (e.reason && e.reason.message || e.reason)));
+    const ce = console.error; console.error = (...x) => { window.__diagErrs.push(x.map(String).join(' ').slice(0, 200)); ce.apply(console, x); };
+    for (const id of ['dQw4w9WgXcQ', 'x1js8c-njcw', 'kJQP7kiw5Fk']) {
+      const t0 = performance.now();
+      try {
+        const d = await StrovaLocal.streams(id);
+        const v = (d.videoStreams || []).find(x => x.videoOnly && x.init && /avc1/.test(x.codec));
+        let seg = '–';
+        if (v) {
+          const f = window.__TAURI__ && window.__TAURI__.http ? window.__TAURI__.http.fetch : fetch;
+          const r = await f(v.url + '&range=0-' + v.init[1], window.__TAURI__ ? { method: 'GET', headers: { Origin: '' } } : {});
+          seg = r.status + ' (' + (await r.arrayBuffer()).byteLength + ' Bytes)';
+        }
+        log(`✅ ${id}: ${Math.round(performance.now() - t0)} ms · ${d.videoStreams.length} Video / ${d.audioStreams.length} Audio · Videodaten: ${seg} · „${d.title.slice(0, 40)}“`);
+      } catch (e) { log(`❌ ${id}: ${(e && e.message || e).toString().slice(0, 160)}`); }
+    }
+    // real playback in Strova's own player (muted), like on the watch page
+    try {
+      const d = await StrovaLocal.streams('dQw4w9WgXcQ');
+      const host = document.createElement('div'); host.style.cssText = 'width:480px;margin-top:12px';
+      document.getElementById('view').appendChild(host);
+      const pl = StrovaPlayer.create(host, { data: d, startAt: 0, autoplay: true });
+      pl.video.muted = true; pl.video.play().catch(() => {});
+      await new Promise(r => setTimeout(r, 9000));
+      log(`▶ Eigener Player: Zeit ${pl.video.currentTime.toFixed(1)} s · ${pl.video.paused ? 'pausiert' : 'spielt'} · Bild ${pl.video.videoWidth}×${pl.video.videoHeight} · YouTube-Player: ${document.querySelector('#view .yt-embed') ? 'JA' : 'nein'}`);
+      const v = pl.video, b = []; for (let k = 0; k < v.buffered.length; k++) b.push(v.buffered.start(k).toFixed(1) + '-' + v.buffered.end(k).toFixed(1));
+      log(`   Details: readyState ${v.readyState} · network ${v.networkState} · Fehler ${v.error ? v.error.code + ' ' + v.error.message : 'keiner'} · gepuffert [${b.join(', ')}] · src ${String(v.currentSrc || v.src).slice(0, 30)} · Meldung im Player: ${(host.querySelector('.p-error') || {}).innerText || 'keine'}`);
+      log('   Konsole: ' + (window.__diagErrs || []).join(' | '));
+      pl.destroy(); host.remove();
+    } catch (e) { log('❌ Abspielen: ' + (e && e.message || e)); }
+    // music: the real music player (like tapping a song)
+    try {
+      Music.play([{ id: 'x1js8c-njcw', title: 'Last Christmas', uploaderName: 'Wham!', thumbnail: 'https://i.ytimg.com/vi/x1js8c-njcw/hqdefault.jpg', duration: 280 }]);
+      await new Promise(r => setTimeout(r, 12000));
+      log(`🎵 Musik-Player: Zeit ${Music.time().toFixed(1)} s · ${Music.isPlaying() ? 'spielt' : 'spielt NICHT'} · Weg: ${Music.engine() === 'yt' ? 'YouTube-Player' : 'eigener Audio-Player'}`);
+      Music.toggle();
+    } catch (e) { log('❌ Musik: ' + (e && e.message || e)); }
+    log('Fertig.');
+    if (window.__TAURI__ && window.__TAURI__.core) { try { log('Gespeichert: ' + await window.__TAURI__.core.invoke('diag_write', { text: out.textContent })); } catch (e) { /* only in the app */ } }
+  }
+
   function pageAbout() {
     document.title = 'Über uns · Strova';
     setView(`<div class="about">
@@ -979,6 +1029,7 @@
       case 'library': return pageLibrary(parts[1], parts[2]);
       case 'settings': return pageSettings();
       case 'about': return pageAbout();
+      case 'diag': return pageDiag();
       default: setView(emptyState('🧭', 'Seite nicht gefunden', 'Diese Adresse gibt es nicht.', '<a class="btn primary" href="#/">Zur Startseite</a>'));
     }
   }
@@ -1069,7 +1120,7 @@
   // small UI toolkit for the other page modules (drama.js, soaps.js)
   window.StrovaUI = { esc, num, toast, burst, setView, emptyState, errorState, bindRetry, videoCard, grid, skeletonGrid };
 
-  window.STROVA_VERSION = '1.3.0';
+  window.STROVA_VERSION = '1.3.1';
   applyTheme();
   route();
 

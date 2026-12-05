@@ -1,5 +1,5 @@
 /* Strova service worker – caches the app shell so it opens offline and fast */
-const CACHE = 'strova-v1.3.0';
+const CACHE = 'strova-v1.3.1';
 const SHELL = [
   './', 'index.html', 'styles.css', 'music.css', 'drama.css', 'manifest.webmanifest',
   'js/store.js', 'js/native-media.js', 'js/backup.js', 'js/series.js', 'js/piped.js', 'js/player.js', 'js/yt.js', 'js/local.js', 'js/soaps.js', 'js/drama.js', 'js/update.js', 'js/music.js', 'js/app.js', 'vendor/hls.min.js',

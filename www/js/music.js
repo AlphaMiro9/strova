@@ -144,6 +144,8 @@
   }
   window.addEventListener('resize', placeYT);
 
+  let mse = null;
+  function stopMse() { if (mse) { try { mse.stop(); } catch (e) {} mse = null; } }
   function stopYT() {
     if (yt) { yt.destroy(); yt = null; }
     clearInterval(ytPoll); ytPoll = null;
@@ -152,7 +154,7 @@
     sheet.classList.remove('has-video');
   }
   function startYT(t) {
-    stopYT();
+    stopYT(); stopMse();
     audio.pause(); audio.removeAttribute('src');
     mode = 'yt';
     ytBox.hidden = false;
@@ -192,7 +194,11 @@
     const muxed = (d.videoStreams || []).filter(s => s.url && !s.videoOnly && probe.canPlayType((s.mimeType || '').split(';')[0]))
       .sort((a, b) => (parseInt(a.quality) || 0) - (parseInt(b.quality) || 0));
     const urls = [...streams.map(s => s.url), ...muxed.map(s => s.url)];
-    const res = { url: urls[0] || null, fallback: urls.slice(1), related: d.related, cover: d.thumbnail, duration: d.duration };
+    // YouTube.js links (apps, FreeTube way) only answer bounded byte ranges → stream them in pieces (MSE), like the video player
+    const local = d.source === 'local' && window.MediaSource && window.StrovaMSE
+      ? (d.audioStreams || []).filter(a => a.url && a.init && a.index && /mp4/i.test(a.mimeType || '') && MediaSource.isTypeSupported(`${a.mimeType}; codecs="${a.codec}"`)).sort((a, b) => b.bitrate - a.bitrate)[0] || null
+      : null;
+    const res = { url: urls[0] || null, local, fallback: urls.slice(1), related: d.related, cover: d.thumbnail, duration: d.duration };
     streamCache.set(id, res);
     relatedCache.set(id, d.related || []);
     return res;
@@ -212,11 +218,26 @@
     let s = null;
     try { s = await Promise.race([audioUrl(t.id), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), Piped.isNativeApp ? 20000 : 10000))]); } catch (e) { s = null; }
     if (loadingId !== t.id) return;
-    if (s && s.url) {
+    if (s && (s.url || s.local)) {
       stopYT(); mode = 'audio';
       if (!t.duration && s.duration) t.duration = s.duration;
-      audio.src = s.url;
-      audio.dataset.fallback = JSON.stringify(s.fallback);
+      stopMse();
+      if (s.local) {
+        audio.dataset.fallback = '[]';
+        mse = StrovaMSE.attach(audio, { a: s.local }, { duration: s.duration || t.duration, onError: () => { if (loadingId === t.id) { mse = null; startYT(t); } } });
+      } else audio.src = s.url;
+      audio.dataset.fallback = JSON.stringify(s.local ? [] : s.fallback);
+      // watchdog: some servers accept the request but never deliver – don't stay silent at 0:00
+      // (set before play(): its promise stays pending while such a stream "loads")
+      if (autoplay) {
+        const startedAt = audio.currentTime;
+        setTimeout(() => {
+          if (loadingId !== t.id || mode !== 'audio' || audio.paused || audio.currentTime > startedAt + 0.5) return;
+          // the other links come from the same stuck server → straight to the last resort
+          streamCache.delete(t.id);
+          startYT(t);
+        }, 12000);
+      }
       if (autoplay) await audio.play().catch(() => {});
       bar.classList.remove('loading');
     } else {
@@ -431,6 +452,8 @@
     play, playNext, addToQueue, toggle,
     current: () => current(),
     isPlaying: () => !eng.paused(),
+    time: () => eng.time(),
+    engine: () => mode,
     /** Simple dialog to pick or create a playlist for a track */
     pickPlaylist(t) {
       const lists = Library.playlists();

@@ -171,7 +171,13 @@
     return async (input, init = {}) => {
       const isReq = typeof Request !== 'undefined' && input instanceof Request;
       const url = isReq ? input.url : String(input);
-      const opts = { method: init.method || (isReq ? input.method : 'GET'), headers: init.headers || (isReq ? input.headers : undefined) };
+      // Headers as a plain object; Origin '' tells the app's HTTP client to send no Origin at all –
+      // otherwise it adds "tauri.localhost" and YouTube answers 403 (FreeTube/Electron doesn't have this problem).
+      const headers = {};
+      new Headers(init.headers || (isReq ? input.headers : undefined)).forEach((v, k) => { headers[k] = v; });
+      if (!('origin' in headers)) headers.origin = '';
+      const opts = { method: init.method || (isReq ? input.method : 'GET'), headers };
+      if (init.signal) opts.signal = init.signal;
       let body = init.body;
       if (body === undefined && isReq && opts.method !== 'GET' && opts.method !== 'HEAD') body = await input.clone().arrayBuffer();
       if (body !== undefined && body !== null) opts.body = body;

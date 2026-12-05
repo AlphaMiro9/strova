@@ -36,6 +36,17 @@ fn backup_read(app: tauri::AppHandle) -> Result<Option<String>, String> {
     }
 }
 
+/// Result of the playback test page (#/diag) → Documents\Strova\Wiedergabe-Test.txt
+#[tauri::command]
+fn diag_write(app: tauri::AppHandle, text: String) -> Result<String, String> {
+    let file = backup_file(&app)?.with_file_name("Wiedergabe-Test.txt");
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&file, text.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(file.to_string_lossy().into_owned())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -45,7 +56,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // Restart after an update
         .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![backup_write, backup_read]);
+        .invoke_handler(tauri::generate_handler![backup_write, backup_read, diag_write]);
 
     // Signed in-app updates from GitHub Releases
     #[cfg(desktop)]
