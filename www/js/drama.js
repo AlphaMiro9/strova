@@ -191,12 +191,14 @@
     if (!out.length) { const err = res.find(r => r.status === 'rejected'); if (err) throw err.reason; }
     return out;
   }
+  // episodes of one series follow each other, in order (Folge 1, 2, 3 …)
+  const inOrder = (arr) => (window.StrovaSeries ? StrovaSeries.groupInOrder(arr) : arr);
   const shortsFirst = (arr) => dayShuffle(arr).sort((a, b) => (b.isShort ? 1 : 0) - (a.isShort ? 1 : 0));
 
   async function loadFeedItems(cat) {
     const tt = (await tiktoks()).map(tiktokItem);
     if (cat === 'tiktok') return tt;
-    if (cat === 'kurz') return dayShuffle(await searchMany(dayShuffle(KURZ_QUERIES).slice(0, 4), isKurzdrama, 0)).slice(0, 60);
+    if (cat === 'kurz') return inOrder(dayShuffle(await searchMany(dayShuffle(KURZ_QUERIES).slice(0, 4), isKurzdrama, 0)).slice(0, 60));
     if (cat === 'ki') return shortsFirst(await searchMany(dayShuffle(QUERIES).slice(0, 4), isAiDrama, 900)).slice(0, 60);
     // alle: German short dramas + AI soaps, mixed, own TikToks on top
     const [kurz, ki] = await Promise.all([
@@ -207,7 +209,7 @@
     const mixed = [];
     const a = dayShuffle(kurz), b = shortsFirst(ki);
     while (a.length || b.length) { if (b.length) mixed.push(b.shift()); if (a.length) mixed.push(a.shift()); }
-    return [...tt.slice(0, 5), ...mixed].slice(0, 70);
+    return [...tt.slice(0, 5), ...inOrder(mixed)].slice(0, 70);
   }
 
   function feedItemHtml(v, i) {
@@ -234,6 +236,7 @@
       <div class="dinfo">
         <div class="dch">${v.uploaderAvatar ? `<img src="${esc(v.uploaderAvatar)}" alt="" referrerpolicy="no-referrer">` : `<span class="avatar-letter">${esc((v.uploaderName || '?').charAt(0).toUpperCase())}</span>`}
           ${v.uploaderUrl ? `<a href="#/channel/${esc(v.uploaderUrl)}"><b>${esc(v.uploaderName)}</b></a><button class="dsub ${subbed ? 'on' : ''}" data-act="sub">${subbed ? 'Abonniert ✓' : 'Abonnieren'}</button>` : `<b>${esc(v.uploaderName)}</b>`}</div>
+        ${(() => { const ep = window.StrovaSeries && StrovaSeries.parse(v.title); return ep ? `<span class="dep">📺 ${esc(ep.base)} · Folge ${ep.n}</span>` : ''; })()}
         <p>${esc(v.title)}</p>
       </div>
       <div class="drail">
@@ -289,27 +292,53 @@
     return ctl;
   }
 
-  async function addTiktok() {
-    const url = prompt('TikTok-Link einfügen (z. B. https://www.tiktok.com/@name/video/123…)');
-    if (!url) return;
-    let id = tiktokId(url);
-    let title = '', author = '';
-    try { // TikTok's public oEmbed: title & author, and resolves short links (vm.tiktok.com)
-      const r = await fetch('https://www.tiktok.com/oembed?url=' + encodeURIComponent(url.trim()));
-      if (r.ok) { const d = await r.json(); title = d.title || ''; author = d.author_name || ''; if (!id) id = String(d.embed_product_id || ''); }
-    } catch (e) { /* offline or blocked – the id from the link is enough */ }
-    if (!id) { UI().toast('Das ist kein TikTok-Video-Link'); return; }
-    saveTiktoks([{ id, title, author, at: Date.now() }, ...ownTiktoks().filter(t => t.id !== id)]);
-    writeLS('strova.tiktoksHidden', hiddenTiktoks().filter(h => h !== id));
-    UI().toast('🎵 TikTok hinzugefügt');
-    location.hash = '#/drama?cat=tiktok';
-    if (/cat=tiktok/.test(location.hash)) window.dispatchEvent(new HashChangeEvent('hashchange'));
+  /** Adds one or many TikTok links (pasted all at once). */
+  async function addTiktokLinks(text) {
+    const links = [...new Set(String(text || '').split(/[s,;]+/).map(x => x.trim()).filter(x => /tiktok.com|^d{15,}$/.test(x)))];
+    let added = 0;
+    for (const url of links) {
+      let id = tiktokId(url), title = '', author = '';
+      if (!id || links.length <= 10) {
+        try { // TikTok's public oEmbed: title & author, and resolves short links (vm.tiktok.com)
+          const r = await fetch('https://www.tiktok.com/oembed?url=' + encodeURIComponent(url));
+          if (r.ok) { const d = await r.json(); title = d.title || ''; author = d.author_name || ''; if (!id) id = String(d.embed_product_id || ''); }
+        } catch (e) { /* offline or blocked – the id from the link is enough */ }
+      }
+      if (!id) continue;
+      saveTiktoks([{ id, title, author, at: Date.now() }, ...ownTiktoks().filter(t => t.id !== id)]);
+      writeLS('strova.tiktoksHidden', hiddenTiktoks().filter(h => h !== id));
+      added++;
+    }
+    return { added, total: links.length };
+  }
+  function addTiktok() {
+    const dlg = document.createElement('div');
+    dlg.className = 'mdialog';
+    dlg.innerHTML = `<div class="mdialog-box" role="dialog" aria-label="TikTok-Links hinzufügen">
+      <h3>🎵 TikTok-Links hinzufügen</h3>
+      <p class="sub">Auf TikTok bei einem Drama „Teilen → Link kopieren“. Du kannst <b>beliebig viele Links auf einmal</b> einfügen – einer pro Zeile.</p>
+      <textarea class="tt-links" rows="6" placeholder="https://www.tiktok.com/@name/video/123…&#10;https://vm.tiktok.com/…"></textarea>
+      <div class="bk-btns"><button class="btn" data-x>Abbrechen</button><button class="btn primary" data-add>Hinzufügen</button></div></div>`;
+    document.body.appendChild(dlg);
+    const close = () => dlg.remove();
+    dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-x]')) close(); });
+    const ta = dlg.querySelector('textarea');
+    setTimeout(() => ta.focus(), 50);
+    dlg.querySelector('[data-add]').addEventListener('click', async (e) => {
+      const b = e.currentTarget; b.disabled = true; b.textContent = 'Füge hinzu …';
+      const r = await addTiktokLinks(ta.value);
+      if (!r.added) { b.disabled = false; b.textContent = 'Hinzufügen'; UI().toast('Keine gültigen TikTok-Links gefunden'); return; }
+      close();
+      UI().toast(`🎵 ${r.added} TikTok${r.added === 1 ? '' : 's'} hinzugefügt`);
+      location.hash = '#/drama?cat=tiktok';
+      if (/cat=tiktok/.test(location.hash)) window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
   }
 
   async function pageFeed(view, token, cat) {
     cat = CATS[cat] ? cat : 'alle';
     UI().setView(`<div class="drama-head"><h1 class="page-title">Drama</h1>${tabs('')}</div>
-      <div class="chips dcats">${Object.entries(CATS).map(([k, c]) => `<a class="chip ${k === cat ? 'active' : ''}" href="#/drama?cat=${k}">${c.label}</a>`).join('')}<button class="chip" id="addTT">＋ TikTok-Link</button></div>
+      <div class="chips dcats">${Object.entries(CATS).map(([k, c]) => `<a class="chip ${k === cat ? 'active' : ''}" href="#/drama?cat=${k}">${c.label}</a>`).join('')}<button class="chip" id="addTT">＋ TikTok-Links</button></div>
       <div class="dfeed" id="dfeed"><section class="ditem loading"><div class="p-spinner"></div><p>Suche KI-Soaps & Drama …</p></section></div>`, 'drama-mode');
     bindTabs(view);
     document.getElementById('addTT').addEventListener('click', addTiktok);

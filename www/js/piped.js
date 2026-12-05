@@ -132,10 +132,10 @@
         live: item.duration === -1,
       };
     },
-    channel(item) {
+    channelItem(item) {
       return { type: 'channel', id: idFromUrl(item.url), name: item.name, avatar: hiAvatar(item.thumbnail), verified: !!item.verified, subscribers: item.subscribers, videos: item.videos };
     },
-    item(i) { return i.type === 'channel' ? P.channel(i) : i.type === 'playlist' ? null : P.video(i); },
+    item(i) { return i.type === 'channel' ? P.channelItem(i) : i.type === 'playlist' ? null : P.video(i); },
     async trending(region) { return (await api('/trending?region=' + encodeURIComponent(region || 'DE'))).map(P.video); },
     async search(q, filter = 'all', nextpage) {
       const path = nextpage
@@ -201,10 +201,10 @@
         isShort: v.lengthSeconds > 0 && v.lengthSeconds <= 60, live: !!v.liveNow,
       };
     },
-    channel(c) {
+    channelItem(c) {
       return { type: 'channel', id: c.authorId, name: c.author, avatar: avatarOf(c.authorThumbnails), verified: !!c.authorVerified, subscribers: c.subCount, videos: c.videoCount };
     },
-    item(i) { return i.type === 'channel' ? I.channel(i) : i.type === 'video' ? I.video(i) : null; },
+    item(i) { return i.type === 'channel' ? I.channelItem(i) : i.type === 'video' ? I.video(i) : null; },
     async trending(region) {
       const d = await api('/api/v1/trending?region=' + encodeURIComponent(region || 'DE'));
       return d.filter(v => v.type === 'video' || v.videoId).map(I.video);

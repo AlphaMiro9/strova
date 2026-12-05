@@ -384,7 +384,7 @@ h1, h2, h3 { letter-spacing: -.02em; margin: 0; }
 
 /* ───────── Responsive ───────── */
 @media (max-width: 1200px) {
-  .watch { grid-template-columns: 1fr; }
+  .watch { grid-template-columns: minmax(0, 1fr); }
   .related .thumb { width: 180px; }
 }
 @media (max-width: 900px) {
@@ -439,3 +439,50 @@ h1, h2, h3 { letter-spacing: -.02em; margin: 0; }
 .p-btn[hidden] { display: none; }
 .player.p-micro .p-time { font-size: 10px; letter-spacing: -.2px; }
 .player.p-micro .p-bar { padding: 0 6px 4px; }
+
+/* Abo-Import & Sicherung */
+.page-head-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.page-head-row .page-title small { font-size: 15px; font-weight: 600; margin-left: 6px; }
+.mdialog.bk .mdialog-box { width: min(520px, 100%); }
+.mdialog.bk h3 { margin: 0 0 6px; }
+.bk-steps { margin: 10px 0 12px; padding-left: 22px; display: grid; gap: 8px; line-height: 1.45; font-size: 14.5px; }
+.bk-steps a { color: var(--accent-2); text-decoration: underline; }
+.bk-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.bk-result { margin: 10px 0 0; font-weight: 600; }
+.bk-remind { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 16px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); }
+.bk-remind span { flex: 1 1 260px; font-size: 14px; }
+
+/* Über uns */
+.about { max-width: 900px; }
+.about-hero { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+.about-hero .page-title { margin: 0; }
+.about-lead { font-size: 17px; line-height: 1.6; margin: 8px 0 20px; }
+.about-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; }
+.about-grid .panel { padding: 18px 20px; gap: 0; max-width: none; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; }
+.about-grid h3 { margin: 0 0 8px; font-size: 17px; }
+.about-grid p { margin: 0; color: var(--text-2); line-height: 1.55; }
+.about-grid a { color: var(--accent-2); text-decoration: underline; }
+.about-legal { margin-top: 22px; }
+
+/* Serien: Folgen in Reihenfolge */
+.series-bar { margin: 10px 0 4px; padding: 12px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); display: grid; gap: 10px; }
+.series-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.series-badge { font-size: 12px; font-weight: 750; padding: 3px 9px; border-radius: 999px; background: var(--grad); color: #fff; }
+.series-nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.series-eps { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; max-height: 220px; overflow-y: auto; }
+.series-ep { display: grid; place-items: center; height: 38px; border-radius: 10px; background: var(--surface-2); font-weight: 700; font-variant-numeric: tabular-nums; }
+.series-ep:hover { background: var(--accent-2); color: #fff; }
+.series-ep.now { background: var(--grad); color: #fff; }
+.series-ep.seen { opacity: .55; }
+.series-list .sub { margin: 8px 0 0; }
+/* sehr schmale Handys: nichts breiter als der Bildschirm */
+.watch > *, .watch-info, .watch-bar > * { min-width: 0; }
+.reactions { flex-wrap: wrap; }
+.watch-title, .series-head b { overflow-wrap: anywhere; }
+.related .card, .related .meta, .related .meta-text { min-width: 0; }
+.seg { max-width: 100%; flex-wrap: wrap; }
+.seg button { padding: 7px 12px; }
+@media (max-width: 360px) {
+  .related .thumb { width: 112px; }
+  .related .meta .avatar { display: none; }
+}

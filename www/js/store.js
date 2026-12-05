@@ -10,6 +10,8 @@
   }
   function write(key, value) {
     try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch (e) { /* storage full or blocked */ }
+    // lets the automatic backup know (playback positions change every few seconds – not worth a backup)
+    if (key !== 'positions') { try { window.dispatchEvent(new Event('strova:changed')); } catch (e) {} }
   }
 
   const DEFAULT_SETTINGS = {

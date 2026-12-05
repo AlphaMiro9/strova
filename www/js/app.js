@@ -259,9 +259,19 @@
     host.innerHTML = '';
     const pos = Store.settings().resume ? Store.position(id) : null;
     const start = startAt != null ? startAt : (pos ? pos.t : 0);
-    const goNext = (force) => {
+    // Series ("Name | Folge 3"): the next episode comes next, in order
+    const ep = window.StrovaSeries ? StrovaSeries.parse(d.title) : null;
+    const seriesSrc = Object.assign({ type: 'video' }, d, { id });
+    const goNext = async (force) => {
+      if (!force && !Store.settings().autoplayNext) return;
+      if (ep) {
+        let nv = null;
+        try { nv = await StrovaSeries.find(seriesSrc, ep.n + 1); } catch (e) { nv = null; }
+        if (token !== routeToken) return;
+        if (nv) { toast(`▶ Folge ${ep.n + 1}: ${ep.base}`); location.hash = '#/watch/' + nv.id; return; }
+      }
       const nextVideo = d.related[0];
-      if (nextVideo && (force || Store.settings().autoplayNext)) {
+      if (nextVideo) {
         toast('Als Nächstes: ' + nextVideo.title);
         location.hash = '#/watch/' + nextVideo.id;
       }
@@ -281,6 +291,15 @@
     const info = document.getElementById('info');
     info.innerHTML = `
       <h1 class="watch-title">${esc(d.title)}</h1>
+      ${ep ? `<div class="series-bar" id="seriesBar">
+        <div class="series-head"><span class="series-badge">📺 Serie</span><b>${esc(ep.base)}</b><span class="sub">Folge ${ep.n}</span></div>
+        <div class="series-nav">
+          ${ep.n > 1 ? `<button class="btn" data-ep-go="${ep.n - 1}">◀ Folge ${ep.n - 1}</button>` : ''}
+          <button class="btn primary" data-ep-go="${ep.n + 1}">Folge ${ep.n + 1} ▶</button>
+          <button class="btn" data-ep-all>Alle Folgen</button>
+        </div>
+        <div class="series-list" hidden><div class="p-spinner"></div></div>
+      </div>` : ''}
       <div class="watch-bar">
         <div class="uploader">
           ${d.uploaderAvatar ? `<a href="#/channel/${esc(d.uploaderUrl)}"><img class="avatar" src="${esc(d.uploaderAvatar)}" alt="" referrerpolicy="no-referrer"></a>` : `<span class="avatar avatar-letter">${esc((d.uploaderName || '?').trim().charAt(0).toUpperCase())}</span>`}
@@ -341,6 +360,35 @@
       if (ts) { e.preventDefault(); player && player.seek(+ts.dataset.t); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
       if (!e.target.closest('a')) desc.classList.add('open');
     });
+
+    const sbar = document.getElementById('seriesBar');
+    if (sbar && ep) {
+      const list = sbar.querySelector('.series-list');
+      const renderList = (eps) => {
+        list.innerHTML = eps.length > 1
+          ? `<div class="series-eps">${eps.map(e => `<a class="series-ep ${e.n === ep.n ? 'now' : ''} ${Store.history().some(h => h.id === e.video.id) && e.n !== ep.n ? 'seen' : ''}" href="#/watch/${esc(e.video.id)}" title="${esc(e.video.title)}">${e.n}</a>`).join('')}</div><p class="sub">${eps.length} Folgen gefunden – fehlende Folgen sucht „Folge ▶“ gezielt.</p>`
+          : '<p class="sub">Keine weiteren Folgen gefunden.</p>';
+      };
+      sbar.addEventListener('click', async (e) => {
+        const go = e.target.closest('[data-ep-go]');
+        if (go) {
+          const n = +go.dataset.epGo; const label = go.textContent;
+          go.disabled = true; go.textContent = 'Suche …';
+          let v = null; try { v = await StrovaSeries.find(seriesSrc, n); } catch (err) { v = null; }
+          if (token !== routeToken) return;
+          if (v) location.hash = '#/watch/' + v.id;
+          else { go.disabled = false; go.textContent = label; toast(`Folge ${n} nicht gefunden`); }
+          return;
+        }
+        if (e.target.closest('[data-ep-all]')) {
+          list.hidden = !list.hidden;
+          if (!list.hidden && !list.dataset.done) {
+            list.dataset.done = '1';
+            try { renderList(await StrovaSeries.episodes(seriesSrc)); } catch (err) { list.innerHTML = '<p class="sub">Folgen konnten nicht geladen werden.</p>'; }
+          }
+        }
+      });
+    }
 
     const showRelated = () => {
       document.getElementById('related').innerHTML = d.related.length
@@ -474,12 +522,13 @@
   async function pageFeed(token) {
     const subs = Store.subs();
     if (!subs.length) {
-      setView(`<h1 class="page-title">Abos</h1>` + emptyState('📺', 'Noch keine Abos', 'Abonniere Kanäle – ganz ohne Konto. Deine Abos bleiben auf diesem Gerät.', '<a class="btn primary" href="#/">Entdecken</a>'));
+      setView(`<h1 class="page-title">Abos</h1>` + emptyState('📺', 'Noch keine Abos', 'Abonniere Kanäle – ganz ohne Konto – oder hol dir deine Abos von YouTube.', '<button class="btn primary" data-bk="import">📥 YouTube-Abos importieren</button> <a class="btn" href="#/">Entdecken</a>'));
       return;
     }
     setView(`
-      <h1 class="page-title">Abos</h1>
-      <div class="chips">${subs.map(s => `<a class="chip" href="#/channel/${esc(s.id)}" style="display:flex;align-items:center;gap:8px;padding:5px 14px 5px 5px"><img src="${esc(s.avatar)}" alt="" style="width:26px;height:26px;border-radius:50%" referrerpolicy="no-referrer">${esc(s.name)}</a>`).join('')}</div>
+      <div class="page-head-row"><h1 class="page-title">Abos <small class="sub">${subs.length}</small></h1><button class="btn" data-bk="import">📥 Von YouTube importieren</button></div>
+      ${window.StrovaBackup ? StrovaBackup.reminderHtml() : ''}
+      <div class="chips">${subs.map(s => `<a class="chip" href="#/channel/${esc(s.id)}" style="display:flex;align-items:center;gap:8px;padding:5px 14px 5px 5px">${s.avatar ? `<img src="${esc(s.avatar)}" alt="" style="width:26px;height:26px;border-radius:50%" referrerpolicy="no-referrer">` : `<span class="avatar-letter" style="width:26px;height:26px;font-size:13px">${esc((s.name || '?').trim().charAt(0).toUpperCase())}</span>`}${esc(s.name || s.id)}</a>`).join('')}</div>
       <div class="section"><h2>Neueste Videos</h2></div>
       <div id="list">${skeletonGrid()}</div>`);
     try {
@@ -491,6 +540,21 @@
       document.getElementById('list').innerHTML = errorState(err);
       bindRetry(() => route());
     }
+  }
+
+  function pageAbout() {
+    document.title = 'Über uns · Strova';
+    setView(`<div class="about">
+      <div class="about-hero"><img src="icons/icon.svg" alt="" width="72" height="72"><div><h1 class="page-title">Über uns</h1><p class="sub">Strova ${esc(window.STROVA_VERSION || '')}</p></div></div>
+      <p class="about-lead">Strova ist ein unabhängiges Projekt aus Deutschland. Wir wollten einen Player, der schön ist, Spaß macht und deine Daten in Ruhe lässt: <b>kein Konto, keine Werbung, kein Tracking.</b></p>
+      <div class="about-grid">
+        <div class="panel"><h3>🔒 Deine Daten bleiben bei dir</h3><p>Abos, Likes, Verlauf, Playlists und Soaps liegen nur auf deinem Gerät. Es gibt keinen Strova-Server, der etwas sammelt, und keine Analyse-Tools. In den Apps sichert Strova alles automatisch als Datei in deinen Dokumenten.</p></div>
+        <div class="panel"><h3>🌐 Welche Dienste Strova anfragt</h3><p>Videos kommen direkt von YouTube (in den Apps) oder über freie Piped-/Invidious-Server, Überspring-Abschnitte von SponsorBlock, TikTok-Clips über tikwm.com, Updates von GitHub. Übertragen wird nur, was für das jeweilige Video nötig ist – nie deine Abos oder dein Verlauf.</p></div>
+        <div class="panel"><h3>💜 Kostenlos & Open Source</h3><p>Strova kostet nichts und ist quelloffen unter der MIT-Lizenz.</p></div>
+        <div class="panel"><h3>✉️ Kontakt & Feedback</h3><p>Fehler gefunden oder eine Idee? Schreib uns auf <a href="https://github.com/AlphaMiro9/strova/issues" target="_blank" rel="noopener">GitHub</a>. Website: <a href="https://alphamiro9.github.io/strova/" target="_blank" rel="noopener">alphamiro9.github.io/strova</a></p></div>
+      </div>
+      <p class="sub about-legal">Strova ist nicht mit YouTube, Google, TikTok oder Spotify verbunden. Alle Videos, Bilder und Musik gehören ihren Urhebern.</p>
+    </div>`);
   }
 
   function pageLibrary(tab, sub) {
@@ -798,8 +862,11 @@
 
         ${group('🗂️', 'Daten')}
         ${sw('saveHistory', 'Verlauf speichern', 'Gesehene Videos merken')}
-        <div class="row"><label><b>Sichern & Übertragen</b><small>Export/Import von Abos, Verlauf, Reaktionen. Import versteht auch LibreTube/NewPipe-Abo-Exporte (JSON).</small></label>
-          <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="exp">Exportieren</button><button class="btn" id="imp">Importieren</button></span></div>
+        <div class="row"><label><b>YouTube-Abos importieren</b><small>Über Google Takeout (ZIP oder abos.csv), FreeTube, NewPipe oder LibreTube – ohne Anmeldung in Strova.</small></label>
+          <button class="btn primary" data-bk="import">📥 Importieren</button></div>
+        <div class="row"><label><b>Sicherung</b><small id="bkStatus">${esc(window.StrovaBackup ? StrovaBackup.statusText() : '')}</small></label></div>
+        <div class="row"><label><b>Sichern & Übertragen</b><small>Alles als Datei speichern (Abos, Likes, Verlauf, Musik, Soaps) oder eine Sicherung wieder einspielen.</small></label>
+          <span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="exp">Sicherung speichern</button><button class="btn" id="imp">Sicherung laden</button></span></div>
         <div class="row"><label><b>Alles zurücksetzen</b><small>Löscht Einstellungen, Abos, Verlauf, Musik-Bibliothek</small></label><button class="btn danger" id="reset">Zurücksetzen</button></div>
 
         ${group('🔄', 'Updates')}
@@ -808,6 +875,7 @@
 
         ${group('⌨️', 'Tastenkürzel')}
         <div class="row"><label><small>Leertaste/K Pause · J/L ±10 s · ←/→ ±5 s · F Vollbild · M Ton · C Untertitel · I Bild im Bild · &lt;/&gt; Tempo · / Suche</small></label></div>
+        <div class="row"><label><b>Über Strova</b><small>Wer wir sind, was mit deinen Daten passiert, Kontakt</small></label><a class="btn" href="#/about">Über uns</a></div>
         <p class="sub" style="text-align:center;margin-top:10px">Strova ${esc(window.STROVA_VERSION || '')} · Inhalte stammen von YouTube und gehören ihren Urhebern. Strova ist nicht mit YouTube oder Google verbunden.</p>
       </div>`);
 
@@ -844,24 +912,18 @@
       catch (err) { toast('❌ Instanz antwortet nicht'); }
       b.disabled = false; b.textContent = 'Testen';
     });
-    document.getElementById('exp').addEventListener('click', () => {
-      const data = Object.assign(Store.exportAll(), { music: { liked: Music.Library.liked(), playlists: Music.Library.playlists() } });
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = 'strova-backup.json'; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    });
+    document.getElementById('exp').addEventListener('click', () => { StrovaBackup.download(); toast('💾 Sicherung gespeichert'); });
     document.getElementById('imp').addEventListener('click', () => {
       const inp = document.createElement('input');
-      inp.type = 'file'; inp.accept = 'application/json,.json';
+      inp.type = 'file'; inp.accept = 'application/json,.json,.csv,.zip,.db';
       inp.onchange = async () => {
         try {
-          const data = JSON.parse(await inp.files[0].text());
-          Store.importAll(data);
-          if (data.music) {
-            try { if (data.music.liked) localStorage.setItem('strova.music.liked', JSON.stringify(data.music.liked)); if (data.music.playlists) localStorage.setItem('strova.music.playlists', JSON.stringify(data.music.playlists)); } catch (e) {}
-          }
-          applyTheme(); toast('Daten importiert'); pageSettings();
+          const file = inp.files[0];
+          const { subs, full } = await StrovaBackup.readSubsFile(file);
+          if (full) { StrovaBackup.restore(full); applyTheme(); toast('✅ Sicherung geladen'); }
+          else if (subs.length) { const r = StrovaBackup.addSubs(subs); toast(`📺 ${r.added} Abos importiert`); }
+          else throw new Error('leer');
+          pageSettings();
         } catch (e) { toast('Datei konnte nicht gelesen werden'); }
       };
       inp.click();
@@ -916,6 +978,7 @@
       case 'feed': return pageFeed(token);
       case 'library': return pageLibrary(parts[1], parts[2]);
       case 'settings': return pageSettings();
+      case 'about': return pageAbout();
       default: setView(emptyState('🧭', 'Seite nicht gefunden', 'Diese Adresse gibt es nicht.', '<a class="btn primary" href="#/">Zur Startseite</a>'));
     }
   }
@@ -1006,7 +1069,7 @@
   // small UI toolkit for the other page modules (drama.js, soaps.js)
   window.StrovaUI = { esc, num, toast, burst, setView, emptyState, errorState, bindRetry, videoCard, grid, skeletonGrid };
 
-  window.STROVA_VERSION = '1.2.7';
+  window.STROVA_VERSION = '1.3.0';
   applyTheme();
   route();
 

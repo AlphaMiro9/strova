@@ -77,25 +77,13 @@ jobs:
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: 'Strova ${{ github.ref_name }}'
           releaseBody: |
-            ## Neu in 1.2.7
-            - **TikTok-Dramen auch beim schnellen Wischen im eigenen Player** (Anfragen warten in einer Schlange statt auf den TikTok-Player zurückzufallen)
-
-            ## Neu in 1.2.6
-            - **TikTok-Dramen im eigenen Player**: keine Weiterleitung mehr zur TikTok-App – Clips laufen direkt im Strova-Player (auch im Vollbild)
-            - **Player-Steuerung passt sich der Breite an**: nichts mehr abgeschnitten auf Handy, Tablet, PC und im schmalen Drama-Feed
-
-            ## Neu in 1.2.5
-            - **Android-APK lässt sich wieder installieren** (fester Signaturschlüssel – einmalig alte Version deinstallieren, danach klappen Updates direkt)
-            - **Hintergrund-Wiedergabe wie Spotify** (Android): Musik und Videos laufen weiter bei ausgeschaltetem Bildschirm, mit Steuerung in der Benachrichtigung
-            - **Eigener Player**: In den Apps laufen Videos zuerst über YouTube.js (wie FreeTube) im Strova-Player
-            - **Musik ohne Videofenster**: Notfall-Player sitzt im Cover, „Video“-Knopf zeigt ihn bei Bedarf groß
-
-            ## Neu in Strova 1.2 – Drama 🎭
-            - **Neuer Reiter „Drama“**: Kurzdramen wie auf TikTok zum Wischen – deutsche Kurzdramen, KI-Soaps und eigene TikTok-Links
-            - **Strova Originals**: Kurzdrama-Serien mit KI-Bildern, Untertiteln, Stimmen und Musik
-            - **Soap-Generator** mit Tropes (Milliardär, Rache, geheime Identität …) – Folgen auch als Video speichern
-            - **Liken & Abonnieren** von Videos, Kanälen und Serien
-            - **Quelle „Lokal“ wie FreeTube** (YouTube.js) mit neuem Streaming-Player bis 1080p
+            ## Strova 1.3
+            - **YouTube-Abos importieren** – über Google Takeout, FreeTube oder NewPipe, ohne Anmeldung
+            - **Automatische Sicherung** deiner Abos, Likes und Playlists (Apps: Ordner Dokumente/Strova)
+            - **Serien in der richtigen Reihenfolge** mit „Nächste Folge“
+            - **Hintergrund-Wiedergabe** auf Android, Steuerung in der Benachrichtigung
+            - **Eigener Player** für Videos und TikTok-Dramen, angepasst an jede Bildschirmgröße
+            - Mehrere TikTok-Links auf einmal hinzufügen, neuer Bereich „Über uns“, viele Fehlerkorrekturen
 
             **Downloads:** Windows (x64 & ARM64), macOS, Linux (x64 & ARM64), Android (APK).
             **Web-App & Website:** https://alphamiro9.github.io/strova/
