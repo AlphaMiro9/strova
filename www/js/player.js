@@ -201,7 +201,7 @@
       if (!video.paused && !menu) hideTimer = setTimeout(() => el.classList.add('hide-ui'), 2600);
     }
     function togglePlay() {
-      if (video.paused) { playSafe(); flash(I.play); } else { video.pause(); flash(I.pause); }
+      if (video.paused) { playSafe(); flash(I.play); } else { pauseByUser(); flash(I.pause); }
     }
     function seekBy(sec) {
       video.currentTime = Math.max(0, Math.min((video.duration || 0), video.currentTime + sec));
@@ -407,7 +407,28 @@
     document.addEventListener('keydown', onKey);
 
     // ── Video events ──
-    const onMusic = () => { if (!video.paused) video.pause(); };
+    const onMusic = () => { if (!video.paused) pauseByUser(); };
+    // ── Background playback (Android app, like Spotify): keep going with the screen off / in other apps ──
+    let userPaused = false;
+    function pauseByUser() { userPaused = true; video.pause(); }
+    const N = window.StrovaNative;
+    function nativeSync(playing) {
+      if (!N || !N.available || destroyed) return;
+      if (!playing && N.owner() !== 'video') return;
+      N.update('video', {
+        title: data.title, artist: data.uploaderName, playing, hasNext: !!opts.onEnded, hasPrev: false,
+        on: { play: () => playSafe(), pause: () => pauseByUser(), next: opts.onEnded ? () => opts.onEnded(true) : null, prev: () => seekBy(-10) },
+      });
+    }
+    video.addEventListener('play', () => { userPaused = false; nativeSync(true); });
+    video.addEventListener('pause', () => {
+      // the system paused us because the app went to the background → just keep playing
+      if (document.hidden && !userPaused && !video.ended && !destroyed && N && N.available && N.owner() === 'video') {
+        setTimeout(() => { if (!destroyed && video.paused && !userPaused) video.play().catch(() => {}); }, 50);
+        return;
+      }
+      nativeSync(false);
+    });
     window.addEventListener('strova:music-play', onMusic);
     video.addEventListener('play', () => { window.dispatchEvent(new Event('strova:video-play')); btn('play').innerHTML = I.pause; btn('play').setAttribute('aria-label', 'Pause'); showUi(); });
     video.addEventListener('pause', () => { btn('play').innerHTML = I.play; btn('play').setAttribute('aria-label', 'Abspielen'); showUi(); savePos(); });
@@ -441,7 +462,7 @@
       try {
         navigator.mediaSession.metadata = new MediaMetadata({ title: data.title, artist: data.uploaderName, artwork: data.thumbnail ? [{ src: data.thumbnail, sizes: '480x360' }] : [] });
         navigator.mediaSession.setActionHandler('play', () => playSafe());
-        navigator.mediaSession.setActionHandler('pause', () => video.pause());
+        navigator.mediaSession.setActionHandler('pause', () => pauseByUser());
         navigator.mediaSession.setActionHandler('seekbackward', () => seekBy(-10));
         navigator.mediaSession.setActionHandler('seekforward', () => seekBy(10));
         navigator.mediaSession.setActionHandler('nexttrack', opts.onEnded ? () => opts.onEnded(true) : null);
@@ -502,6 +523,7 @@
       destroy() {
         destroyed = true;
         savePos();
+        if (window.StrovaNative) StrovaNative.stop('video');
         clearInterval(saveTimer); clearTimeout(hideTimer);
         document.removeEventListener('keydown', onKey);
         document.removeEventListener('fullscreenchange', onFs);

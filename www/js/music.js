@@ -12,6 +12,7 @@
     queue: '<svg viewBox="0 0 24 24"><path d="M3 6h13v2H3zm0 5h13v2H3zm0 5h8v2H3zm15-2V8h2v6h3l-4 4-4-4h3Z"/></svg>',
     plus: '<svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>',
     wave: '<span class="eq"><i></i><i></i><i></i></span>',
+    video: '<svg viewBox="0 0 24 24"><path d="M4 5h11a2 2 0 0 1 2 2v2.5l4-2.5v10l-4-2.5V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/></svg>',
   };
   const fmt = (s) => window.StrovaPlayer ? StrovaPlayer.fmt(s) : String(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -82,7 +83,7 @@
       <header class="msheet-top">
         <button class="m-icon m-close" aria-label="Schließen">${ICON.down}</button>
         <span class="msheet-label">Läuft gerade</span>
-        <button class="m-icon m-queue-toggle" aria-label="Warteschlange">${ICON.queue}</button>
+        <span class="msheet-topbtns"><button class="m-icon m-video" aria-label="Video anzeigen" title="Video anzeigen">${ICON.video}</button><button class="m-icon m-queue-toggle" aria-label="Warteschlange">${ICON.queue}</button></span>
       </header>
       <div class="msheet-body">
         <div class="msheet-art"><img alt="" referrerpolicy="no-referrer"></div>
@@ -113,52 +114,57 @@
   radioBox.checked = radio;
   radioBox.addEventListener('change', () => { radio = radioBox.checked; LS.set('radio', radio); });
 
-  // ── Fallback: YouTube's official embedded player (when every server is blocked) ──
-  // Shown as a small visible video window above the mini bar; all controls keep working through it.
+  // ── Fallback: YouTube's official embedded player (only when no source delivers an audio stream) ──
+  // Like Spotify: no video window in the foreground – the player sits exactly on the cover
+  // (mini bar thumbnail, or the big artwork in "Läuft gerade"). "Video" in the sheet shows it big.
   const ytBox = document.createElement('div');
   ytBox.className = 'myt'; ytBox.hidden = true;
-  ytBox.innerHTML = `<span class="myt-label">▶ YouTube-Player</span>
-    <div class="myt-btns">
-      <button class="myt-b" data-y="side" title="Seite wechseln" aria-label="Fenster in die andere Ecke">⇆</button>
-      <button class="myt-b" data-y="size" title="Groß in der Mitte" aria-label="Groß in der Mitte anzeigen">⤢</button>
-    </div>`;
   const ytShade = document.createElement('div');
   ytShade.className = 'myt-shade'; ytShade.hidden = true;
   document.body.append(ytShade, ytBox);
   const setBig = (on) => {
     ytBox.classList.toggle('big', on);
     ytShade.hidden = !on;
-    const b = ytBox.querySelector('[data-y="size"]');
-    b.textContent = on ? '⤡' : '⤢';
-    b.title = on ? 'Verkleinern' : 'Groß in der Mitte';
+    sheet.querySelector('.m-video').classList.toggle('on', on);
+    placeYT();
   };
-  ytBox.querySelector('.myt-btns').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-y]'); if (!b) return;
-    if (b.dataset.y === 'size') setBig(!ytBox.classList.contains('big'));
-    if (b.dataset.y === 'side') ytBox.classList.toggle('left');
-  });
   ytShade.addEventListener('click', () => setBig(false));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ytBox.classList.contains('big')) setBig(false); });
   let yt = null, ytPoll = null, mode = 'audio';
+
+  /** Puts the embed on top of whichever cover is visible right now. */
+  function placeYT() {
+    if (ytBox.hidden) return;
+    if (ytBox.classList.contains('big')) { ytBox.removeAttribute('style'); return; }
+    const art = sheet.querySelector('.msheet-art img');
+    const target = sheetOpen && !showQueue ? art : bar.querySelector('.mbar-main img');
+    const r = target.getBoundingClientRect();
+    if (!r.width || bar.hidden && !sheetOpen) { ytBox.style.cssText = 'left:-9999px;top:0;width:2px;height:2px'; return; }
+    ytBox.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;border-radius:${getComputedStyle(target).borderRadius}`;
+  }
+  window.addEventListener('resize', placeYT);
 
   function stopYT() {
     if (yt) { yt.destroy(); yt = null; }
     clearInterval(ytPoll); ytPoll = null;
     ytBox.hidden = true;
     ytBox.classList.remove('big'); ytShade.hidden = true;
+    sheet.classList.remove('has-video');
   }
   function startYT(t) {
     stopYT();
     audio.pause(); audio.removeAttribute('src');
     mode = 'yt';
     ytBox.hidden = false;
+    sheet.classList.add('has-video');
     yt = StrovaYT.create(ytBox, {
       id: t.id,
       onState: (s) => { if (s === 1) window.dispatchEvent(new Event('strova:music-play')); renderPlayState(); if (s === 1) bar.classList.remove('loading'); },
       onEnded: () => next(true),
       onError: () => { window.toast && window.toast('„' + t.title + '“ nicht abspielbar – nächster Song'); setTimeout(() => next(true), 800); },
     });
-    ytPoll = setInterval(updateTime, 500);
+    ytPoll = setInterval(() => { updateTime(); placeYT(); }, 500);
+    placeYT();
   }
   // One interface for both engines
   const eng = {
@@ -204,7 +210,7 @@
     window.dispatchEvent(new Event('strova:music-play'));
     bar.classList.add('loading');
     let s = null;
-    try { s = await Promise.race([audioUrl(t.id), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000))]); } catch (e) { s = null; }
+    try { s = await Promise.race([audioUrl(t.id), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), Piped.isNativeApp ? 20000 : 10000))]); } catch (e) { s = null; }
     if (loadingId !== t.id) return;
     if (s && s.url) {
       stopYT(); mode = 'audio';
@@ -231,7 +237,10 @@
   async function extendRadio() {
     const seed = current(); if (!seed) return;
     let rel = relatedCache.get(seed.id);
-    if (!rel) { try { await audioUrl(seed.id); rel = relatedCache.get(seed.id); } catch (e) { return; } }
+    if (!rel) { try { await audioUrl(seed.id); rel = relatedCache.get(seed.id); } catch (e) { rel = []; } }
+    if (!rel || !rel.length) {
+      try { rel = (await Piped.search(seed.artist || seed.title, 'music_songs')).items.filter(v => v.type === 'video' && v.id !== seed.id); relatedCache.set(seed.id, rel); } catch (e) { return; }
+    }
     const have = new Set(queue.map(t => t.id));
     const add = (rel || []).filter(v => !have.has(v.id) && v.duration > 60 && v.duration < 900).slice(0, 8).map(track);
     if (add.length) { queue.push(...add); renderQueue(); }
@@ -301,6 +310,17 @@
     $all('.m-play').forEach(b => { b.innerHTML = playing ? ICON.pause : ICON.play; b.setAttribute('aria-label', playing ? 'Pause' : 'Abspielen'); });
     sheet.classList.toggle('is-playing', playing);
     document.body.classList.toggle('music-playing', playing);
+    nativeSync(playing);
+  }
+  /** Android app: notification + keeps playing with the screen off / in other apps (like Spotify). */
+  function nativeSync(playing) {
+    const N = window.StrovaNative; const t = current();
+    if (!N || !N.available || !t) return;
+    if (!playing && N.owner() !== 'music') return; // a video took over – leave its notification alone
+    N.update('music', {
+      title: t.title, artist: t.artist, playing, hasNext: index + 1 < queue.length || radio, hasPrev: true,
+      on: { play: () => { if (eng.paused()) toggle(); }, pause: () => { if (!eng.paused()) eng.pause(); }, next: () => next(), prev: () => prev() },
+    });
   }
   function renderQueue() {
     const ol = sheet.querySelector('.msheet-queue ol');
@@ -331,8 +351,8 @@
     } catch (e) {}
   }
 
-  function openSheet() { sheet.hidden = false; requestAnimationFrame(() => sheet.classList.add('open')); sheetOpen = true; document.body.classList.add('sheet-open'); }
-  function closeSheet() { sheet.classList.remove('open'); sheetOpen = false; document.body.classList.remove('sheet-open'); setTimeout(() => { if (!sheetOpen) sheet.hidden = true; }, 350); }
+  function openSheet() { sheet.hidden = false; requestAnimationFrame(() => { sheet.classList.add('open'); placeYT(); }); sheetOpen = true; document.body.classList.add('sheet-open'); setTimeout(placeYT, 420); }
+  function closeSheet() { sheet.classList.remove('open'); sheetOpen = false; document.body.classList.remove('sheet-open'); if (ytBox.classList.contains('big')) setBig(false); placeYT(); setTimeout(() => { if (!sheetOpen) sheet.hidden = true; }, 350); }
 
   // ── Events ──
   audio.addEventListener('play', renderPlayState);
@@ -355,7 +375,7 @@
     e.currentTarget.classList.toggle('on', showQueue);
     sheet.querySelector('.msheet-queue').hidden = !showQueue;
     sheet.querySelector('.msheet-art').hidden = showQueue;
-    renderQueue();
+    renderQueue(); placeYT();
   });
   sheet.querySelector('.msheet-queue ol').addEventListener('click', (e) => {
     const rm = e.target.closest('[data-rm]');
@@ -384,6 +404,7 @@
     repeat = repeat === 'off' ? 'all' : repeat === 'all' ? 'one' : 'off'; LS.set('repeat', repeat); render();
     window.toast && window.toast({ off: 'Wiederholen aus', all: 'Alle wiederholen', one: 'Song wiederholen' }[repeat]);
   }));
+  sheet.querySelector('.m-video').addEventListener('click', () => setBig(!ytBox.classList.contains('big')));
   sheet.querySelector('.m-add').addEventListener('click', () => { const t = current(); if (t) Music.pickPlaylist(t); });
   seek.addEventListener('input', () => { seek.dragging = true; const d = eng.duration() || 0; sheet.querySelector('.m-times span').textContent = fmt(d * seek.value / 1000); seek.style.setProperty('--p', seek.value / 10 + '%'); });
   seek.addEventListener('change', () => { const d = eng.duration() || 0; eng.seek(d * seek.value / 1000); seek.dragging = false; });

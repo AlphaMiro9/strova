@@ -235,7 +235,7 @@
     let d;
     try {
       // never wait longer than 10 s for the servers – then the official player takes over
-      d = await Promise.race([Piped.streams(id), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), 10000))]);
+      d = await Promise.race([Piped.streams(id), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), Piped.isNativeApp ? 20000 : 10000))]);
     } catch (err) {
       if (token !== routeToken) return;
       // Every source is blocked → play with YouTube's official embedded player instead.
@@ -348,7 +348,7 @@
         : '';
     };
     showRelated();
-    if (d.embedOnly) { // no related list from the source → find similar videos by title
+    if (!d.related.length) { // no related list from the source (embed / YouTube.js) → find similar videos by title
       Piped.search(d.title, 'videos').then(r => {
         if (token !== routeToken) return;
         d.related = r.items.filter(v => v.type === 'video' && v.id !== id).slice(0, 15);
@@ -1006,7 +1006,7 @@
   // small UI toolkit for the other page modules (drama.js, soaps.js)
   window.StrovaUI = { esc, num, toast, burst, setView, emptyState, errorState, bindRetry, videoCard, grid, skeletonGrid };
 
-  window.STROVA_VERSION = '1.2.4';
+  window.STROVA_VERSION = '1.2.5';
   applyTheme();
   route();
 

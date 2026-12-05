@@ -292,6 +292,11 @@
     /** Stream data; if the chosen source is blocked by YouTube, the other source is tried too. */
     async streams(id) {
       let d;
+      // Apps: always FreeTube's way first (YouTube.js directly) → plays in Strova's own player, no YouTube embed.
+      if (isNativeApp && window.StrovaLocal && impl() !== window.StrovaLocal) {
+        try { d = await window.StrovaLocal.streams(id); } catch (e) { d = null; }
+        if (d) { blockedUntil = 0; d.related = (d.related || []).filter(visible); return d; }
+      }
       if (Date.now() < blockedUntil) {
         // recently everything was blocked → one quick try, then let the caller use the embed
         d = await impl().streams(id, true);
