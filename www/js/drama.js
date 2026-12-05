@@ -26,20 +26,31 @@
   // The video file is looked up via tikwm.com (public TikTok stream lookup, like ProxiTok) and streamed straight
   // from TikTok's CDN into the Strova player – no redirect to the TikTok app. TikTok's embed only as last resort.
   const ttCache = new Map();
+  let ttNext = 0;
   function tiktokStream(ttid) {
     if (ttCache.has(ttid)) return ttCache.get(ttid);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 9000);
-    const p = fetch('https://www.tikwm.com/api/?hd=1&url=' + encodeURIComponent('https://www.tiktok.com/@strova/video/' + ttid), { signal: ctrl.signal, referrerPolicy: 'no-referrer' })
-      .then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
+    // tikwm allows 1 request per second → requests wait in line, "limit" answers are retried
+    const ask = async (tries) => {
+      const wait = Math.max(0, ttNext - Date.now());
+      ttNext = Math.max(Date.now(), ttNext) + 1150;
+      if (wait) await new Promise(r => setTimeout(r, wait));
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 9000);
+      try {
+        const r = await fetch('https://www.tikwm.com/api/?hd=1&url=' + encodeURIComponent('https://www.tiktok.com/@strova/video/' + ttid), { signal: ctrl.signal, referrerPolicy: 'no-referrer' });
+        const j = r.ok ? await r.json() : null;
+        if (j && j.code !== 0 && /limit/i.test(j.msg || '') && tries > 0) return ask(tries - 1);
+        return j;
+      } finally { clearTimeout(timer); }
+    };
+    const p = ask(3)
       .then(j => {
         const d = j && j.code === 0 && j.data;
         const url = d && (d.hdplay || d.play);
         if (!url) throw new Error((j && j.msg) || 'Kein Stream');
         const abs = (u) => (u && u.startsWith('/') ? 'https://www.tikwm.com' + u : u);
         return { url: abs(url), alt: abs(d.play), cover: abs(d.origin_cover || d.cover), duration: d.duration || 0, title: d.title || '', author: (d.author && d.author.nickname) || '' };
-      })
-      .finally(() => clearTimeout(timer));
+      });
     p.catch(() => ttCache.delete(ttid));
     ttCache.set(ttid, p);
     setTimeout(() => ttCache.delete(ttid), 30 * 60 * 1000); // CDN links expire

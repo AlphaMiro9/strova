@@ -77,6 +77,9 @@ jobs:
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: 'Strova ${{ github.ref_name }}'
           releaseBody: |
+            ## Neu in 1.2.7
+            - **TikTok-Dramen auch beim schnellen Wischen im eigenen Player** (Anfragen warten in einer Schlange statt auf den TikTok-Player zurückzufallen)
+
             ## Neu in 1.2.6
             - **TikTok-Dramen im eigenen Player**: keine Weiterleitung mehr zur TikTok-App – Clips laufen direkt im Strova-Player (auch im Vollbild)
             - **Player-Steuerung passt sich der Breite an**: nichts mehr abgeschnitten auf Handy, Tablet, PC und im schmalen Drama-Feed

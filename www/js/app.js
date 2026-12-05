@@ -1006,7 +1006,7 @@
   // small UI toolkit for the other page modules (drama.js, soaps.js)
   window.StrovaUI = { esc, num, toast, burst, setView, emptyState, errorState, bindRetry, videoCard, grid, skeletonGrid };
 
-  window.STROVA_VERSION = '1.2.6';
+  window.STROVA_VERSION = '1.2.7';
   applyTheme();
   route();
 
