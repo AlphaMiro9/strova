@@ -910,6 +910,8 @@
           ${hidden.length ? `<div class="hidden-list">${hidden.map(h => `<div class="hidden-item">${h.avatar ? `<img src="${esc(h.avatar)}" alt="" referrerpolicy="no-referrer">` : '<span class="pl-cover sm">👤</span>'}<b>${esc(h.name)}</b><button class="btn" data-unhide="${esc(h.id)}">Wieder zeigen</button></div>`).join('')}</div>` : ''}
         </div>
 
+        ${window.Privat ? Privat.settingsHtml() : ''}
+
         ${group('🗂️', 'Daten')}
         ${sw('saveHistory', 'Verlauf speichern', 'Gesehene Videos merken')}
         <div class="row"><label><b>YouTube-Abos importieren</b><small>Über Google Takeout (ZIP oder abos.csv), FreeTube, NewPipe oder LibreTube – ohne Anmeldung in Strova.</small></label>
@@ -929,6 +931,7 @@
         <p class="sub" style="text-align:center;margin-top:10px">Strova ${esc(window.STROVA_VERSION || '')} · Inhalte stammen von YouTube und gehören ihren Urhebern. Strova ist nicht mit YouTube oder Google verbunden.</p>
       </div>`);
 
+    if (window.Privat) Privat.bindSettings(view, pageSettings);
     const theme = document.getElementById('s_theme');
     theme.value = s.theme;
     theme.addEventListener('change', () => { Store.setSetting('theme', theme.value); applyTheme(); });
@@ -1009,6 +1012,7 @@
     const params = new URLSearchParams(query || '');
     const parts = path.split('/').filter(Boolean);
     const top = parts[0] || 'home';
+    if (window.Privat) Privat.leave(top); // leaving the private area locks it again
     document.querySelectorAll('.nav a').forEach(a => {
       const r = a.dataset.route;
       a.classList.toggle('active', r === top || (r === 'moods' && top === 'mood') || (r === 'drama' && top === 'soap'));
@@ -1027,6 +1031,7 @@
       case 'channel': return pageChannel(parts[1], token);
       case 'feed': return pageFeed(token);
       case 'library': return pageLibrary(parts[1], parts[2]);
+      case 'privat': return window.Privat ? Privat.page(parts, params, view, token, () => token === routeToken) : null;
       case 'settings': return pageSettings();
       case 'about': return pageAbout();
       case 'diag': return pageDiag();
@@ -1120,8 +1125,9 @@
   // small UI toolkit for the other page modules (drama.js, soaps.js)
   window.StrovaUI = { esc, num, toast, burst, setView, emptyState, errorState, bindRetry, videoCard, grid, skeletonGrid };
 
-  window.STROVA_VERSION = '1.3.1';
+  window.STROVA_VERSION = '1.4.0';
   applyTheme();
+  if (window.Privat) Privat.updateNav();
   route();
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {

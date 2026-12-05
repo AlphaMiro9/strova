@@ -34,7 +34,7 @@
     el.tabIndex = 0;
     el.setAttribute('aria-label', 'Videoplayer');
     el.innerHTML = `
-      <video playsinline webkit-playsinline preload="metadata"${Piped.backend() === 'piped' && data.source !== 'local' && data.source !== 'tiktok' ? ' crossorigin="anonymous"' : ''}></video>
+      <video playsinline webkit-playsinline preload="metadata"${Piped.backend() === 'piped' && data.source !== 'local' && data.source !== 'tiktok' && data.source !== 'private' ? ' crossorigin="anonymous"' : ''}></video>
       <div class="p-center"><div class="p-spinner"></div><div class="p-big"></div></div>
       <div class="p-seekhint left">« 10 s</div><div class="p-seekhint right">10 s »</div>
       <div class="p-overlay">
@@ -147,7 +147,7 @@
         mse = StrovaMSE.attach(video, src.mse, { duration: data.duration, at, onError: () => fallback(video.currentTime) });
         if (autoplay) playSafe();
       } else if (src.kind === 'hls' && canHlsJs) {
-        hls = new Hls({ startPosition: at || -1, capLevelToPlayerSize: true, maxBufferLength: 30 });
+        hls = new Hls(Object.assign({ startPosition: at || -1, capLevelToPlayerSize: true, maxBufferLength: 30 }, data.hlsLoader ? { loader: data.hlsLoader } : {}));
         hls.on(Hls.Events.ERROR, (_, d) => {
           if (!d.fatal) return;
           if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
@@ -167,7 +167,7 @@
       const next = sources.slice(idx + 1).find(s => s.kind === 'file');
       if (next) { toastMsg('Wechsle auf ' + next.label); load(next, at, true); }
       else if (opts.onFatal) { toastMsg('Wechsle auf den YouTube-Player'); setTimeout(() => opts.onFatal(at || 0), 0); }
-      else showError('Video kann nicht abgespielt werden', 'Der Server hat den Stream abgelehnt. Wähle in den Einstellungen eine andere Instanz.');
+      else showError('Video kann nicht abgespielt werden', data.private ? 'Der Server hat den Stream abgelehnt. Bitte das Video erneut öffnen.' : 'Der Server hat den Stream abgelehnt. Wähle in den Einstellungen eine andere Instanz.');
     }
     function playSafe() {
       const p = video.play();
@@ -422,7 +422,7 @@
       if (!N || !N.available || destroyed) return;
       if (!playing && N.owner() !== 'video') return;
       N.update('video', {
-        title: data.title, artist: data.uploaderName, playing, hasNext: !!opts.onEnded, hasPrev: false,
+        title: data.private ? 'Strova' : data.title, artist: data.private ? 'Video' : data.uploaderName, playing, hasNext: !!opts.onEnded, hasPrev: false,
         on: { play: () => playSafe(), pause: () => pauseByUser(), next: opts.onEnded ? () => opts.onEnded(true) : null, prev: () => seekBy(-10) },
       });
     }
@@ -446,13 +446,13 @@
     video.addEventListener('progress', updateBuffer);
     video.addEventListener('volumechange', () => { updateVolume(); try { localStorage.setItem('strova.volume', JSON.stringify({ v: video.volume, m: video.muted })); } catch (e) {} });
     video.addEventListener('ratechange', () => Store.setSetting('defaultSpeed', video.playbackRate));
-    video.addEventListener('ended', () => { Store.setPosition(data.id, 0, 0); if (opts.onEnded) opts.onEnded(); });
+    video.addEventListener('ended', () => { if (!data.private) Store.setPosition(data.id, 0, 0); if (opts.onEnded) opts.onEnded(); });
     video.addEventListener('error', () => {
       if (hls) return; // handled by hls.js
       fallback(video.currentTime);
     });
 
-    function savePos() { if (Store.settings().resume && !data.live) Store.setPosition(data.id, video.currentTime, video.duration); }
+    function savePos() { if (Store.settings().resume && !data.live && !data.private) Store.setPosition(data.id, video.currentTime, video.duration); }
     saveTimer = setInterval(() => { if (!video.paused) savePos(); }, 5000);
 
     // restore volume & speed
@@ -466,7 +466,7 @@
     // ── Media Session (lock screen / media keys) ──
     if ('mediaSession' in navigator) {
       try {
-        navigator.mediaSession.metadata = new MediaMetadata({ title: data.title, artist: data.uploaderName, artwork: data.thumbnail ? [{ src: data.thumbnail, sizes: '480x360' }] : [] });
+        navigator.mediaSession.metadata = data.private ? new MediaMetadata({ title: 'Strova', artist: 'Video' }) : new MediaMetadata({ title: data.title, artist: data.uploaderName, artwork: data.thumbnail ? [{ src: data.thumbnail, sizes: '480x360' }] : [] });
         navigator.mediaSession.setActionHandler('play', () => playSafe());
         navigator.mediaSession.setActionHandler('pause', () => pauseByUser());
         navigator.mediaSession.setActionHandler('seekbackward', () => seekBy(-10));
@@ -478,7 +478,7 @@
     // ── SponsorBlock: skip sponsor / intro segments (community data from sponsor.ajay.app) ──
     const SB_NAMES = { sponsor: 'Sponsor', selfpromo: 'Eigenwerbung', interaction: 'Abo-Erinnerung', intro: 'Intro', outro: 'Abspann', preview: 'Vorschau', music_offtopic: 'Nicht-Musik', filler: 'Füller' };
     let segments = [];
-    if (settings.sponsorBlock && !data.live && (settings.sbCategories || []).length) {
+    if (settings.sponsorBlock && !data.live && !data.private && (settings.sbCategories || []).length) {
       const cats = encodeURIComponent(JSON.stringify(settings.sbCategories));
       fetch(`https://sponsor.ajay.app/api/skipSegments?videoID=${encodeURIComponent(data.id)}&categories=${cats}`, { referrerPolicy: 'no-referrer' })
         .then(r => (r.ok ? r.json() : []))

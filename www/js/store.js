@@ -31,6 +31,9 @@
     resume: true,
     saveHistory: true,
     captions: false,
+    privateArea: false, // 18+ area – off unless switched on in the settings
+    privatePass: null,
+    privateSrc: 'ph',
   };
 
   const LIMIT_HISTORY = 300;

@@ -1,0 +1,42 @@
+/* Strova – privater Bereich (18+) */
+.nav a[hidden] { display: none; }
+
+.pv-head { display: grid; gap: 12px; margin-bottom: 18px; }
+.pv-head .page-title { margin: 0; }
+.pv-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.pv-search { display: flex; gap: 8px; flex: 1 1 320px; min-width: 0; }
+.pv-search input { flex: 1; min-width: 0; height: 42px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); outline: none; font: inherit; }
+.pv-search input:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 4px rgba(139,92,246,.15); }
+.pv-more { display: flex; justify-content: center; padding: 26px 0 8px; min-height: 40px; }
+
+.pv-watch-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px 0 16px; }
+#pvRelated .card { flex-direction: row; gap: 10px; }
+#pvRelated .thumb { width: 168px; flex-shrink: 0; border-radius: var(--radius-s); }
+#pvRelated .title { font-size: 14px; }
+.card .thumb img:not([src]) { visibility: hidden; }
+
+/* Sperrbildschirm */
+.pv-lock { min-height: 60vh; display: grid; place-items: center; }
+.pv-lock-box { width: min(380px, 100%); text-align: center; display: grid; gap: 10px; padding: 28px 24px; border-radius: 22px; background: var(--surface); border: 1px solid var(--border); }
+.pv-lock-ico { font-size: 44px; }
+.pv-lock-box .page-title { margin: 0; }
+.pv-lock-box form { display: flex; gap: 8px; margin-top: 6px; }
+.pv-lock-box input, .pv-field input { flex: 1; min-width: 0; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); outline: none; font: inherit; }
+.pv-lock-box input:focus, .pv-field input:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.pv-err { color: var(--danger); min-height: 1.2em; margin: 0; font-size: 14px; }
+.pv-lock-box.shake { animation: pvShake .4s; }
+@keyframes pvShake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+
+.pv-dialog h3 { margin: 0; }
+.pv-dialog .sub { margin: 0; }
+.pv-field { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
+.pv-field input { width: 100%; }
+
+@media (max-width: 900px) {
+  /* one tab more in the phone's bottom bar: slimmer labels so nothing gets cut off */
+  .nav:has(a[data-route="privat"]:not([hidden])) a { padding: 6px 0; font-size: 10px; letter-spacing: -.2px; min-width: 0; flex: 1 1 auto; }
+  .nav:has(a[data-route="privat"]:not([hidden])) a span { max-width: 100%; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+  #pvRelated .thumb { width: 150px; }
+  .pv-head { margin-bottom: 12px; }
+}
+@media (max-width: 360px) { #pvRelated .thumb { width: 112px; } }
