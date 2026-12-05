@@ -427,11 +427,21 @@
       });
     }
     video.addEventListener('play', () => { userPaused = false; nativeSync(true); });
+    // when the app/tab goes to the background (home button, other app, screen off) the system pauses videos –
+    // not a pause by the user, so just keep playing (app, browser and installed web app alike)
+    let hiddenAt = document.hidden ? Date.now() : 0;
+    const onVis = () => { hiddenAt = document.hidden ? Date.now() : 0; };
+    document.addEventListener('visibilitychange', onVis);
     video.addEventListener('pause', () => {
-      // the system paused us because the app went to the background → just keep playing
-      if (document.hidden && !userPaused && !video.ended && !destroyed && N && N.available && N.owner() === 'video') {
-        setTimeout(() => { if (!destroyed && video.paused && !userPaused) video.play().catch(() => {}); }, 50);
-        return;
+      const bySystem = !userPaused && !video.ended && !destroyed && (document.hidden || (hiddenAt && Date.now() - hiddenAt < 2000));
+      if (bySystem) {
+        let tries = 0;
+        const again = () => {
+          if (destroyed || !video.paused || userPaused || video.ended) return;
+          video.play().catch(() => { if (++tries < 4) setTimeout(again, 400 * tries); });
+        };
+        setTimeout(again, 50);
+        if (N && N.available && N.owner() === 'video') return;
       }
       nativeSync(false);
     });
@@ -534,6 +544,7 @@
         clearInterval(saveTimer); clearTimeout(hideTimer);
         document.removeEventListener('keydown', onKey);
         document.removeEventListener('fullscreenchange', onFs);
+        document.removeEventListener('visibilitychange', onVis);
         window.removeEventListener('strova:music-play', onMusic);
         if (document.pictureInPictureElement === video) document.exitPictureInPicture().catch(() => {});
         if (hls) hls.destroy();

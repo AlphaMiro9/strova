@@ -70,6 +70,7 @@ public class StrovaMediaService extends Service {
                 show();
             } else show();
         } else show();
+        StrovaWebView.refresh();
         return START_NOT_STICKY;
     }
 
@@ -78,6 +79,13 @@ public class StrovaMediaService extends Service {
         artist = ar == null ? "" : ar;
         playing = isPlaying; hasNext = next; hasPrev = prev;
         show();
+        StrovaWebView.refresh();
+    }
+
+    /** True while something is playing – the WebView then stays "visible" in the background. */
+    static boolean isPlaying() {
+        StrovaMediaService s = instance;
+        return s != null && s.playing;
     }
 
     private PendingIntent button(String name) {
@@ -140,6 +148,7 @@ public class StrovaMediaService extends Service {
     @Override
     public void onDestroy() {
         instance = null;
+        StrovaWebView.refresh();
         try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception ignored) { }
         try { session.setActive(false); session.release(); } catch (Exception ignored) { }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);

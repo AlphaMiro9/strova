@@ -1,6 +1,7 @@
-/* Strova – privater Bereich (18+): Pornhub und xHamster im eigenen Strova-Player.
-   Standardmäßig aus (Einstellungen), optional mit Passwort gesperrt. Kein Verlauf, keine Fortsetzen-Punkte,
-   neutrale Anzeige auf dem Sperrbildschirm. Funktioniert nur in der Desktop- und Android-App (native Anfragen). */
+/* Strova – privater Bereich (18+): Pornhub und xHamster im eigenen Strova-Player, Eporner über seine offene
+   Schnittstelle und den offiziellen Einbett-Player. Standardmäßig aus (Einstellungen), optional mit Passwort
+   gesperrt. Kein Verlauf, keine Fortsetzen-Punkte, neutrale Anzeige auf dem Sperrbildschirm.
+   Pornhub/xHamster brauchen native Anfragen (Desktop- und Android-App); Eporner läuft überall, auch im Browser. */
 (function (root) {
   'use strict';
   const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
@@ -137,7 +138,15 @@
     return lines.length > 2 ? lines.join('\n') + '\n' : '';
   }
 
-  const parse = { phList, phVideo, xhList, xhVideo, xhUrl, mergeMasters, balanced, unent };
+  /** Eporner API (search or single video) → [{id, title, thumbnail, duration, uploaderName, views, keywords}] */
+  function epItem(v) {
+    if (!v || !v.id || !v.title) return null;
+    const th = (v.default_thumb && v.default_thumb.src) || (Array.isArray(v.thumbs) && v.thumbs[0] && v.thumbs[0].src) || '';
+    return { id: String(v.id), title: unent(v.title), thumbnail: th, duration: v.length_sec || toSec(v.length_min), uploaderName: '', views: v.views != null ? v.views : null, keywords: String(v.keywords || '') };
+  }
+  const epList = (j) => ((j && j.videos) || []).map(epItem).filter(Boolean);
+
+  const parse = { phList, phVideo, xhList, xhVideo, xhUrl, mergeMasters, balanced, unent, epItem, epList };
   if (typeof module !== 'undefined' && module.exports) { module.exports = parse; }
   if (typeof window === 'undefined') return;
 
@@ -231,6 +240,13 @@
     }
     throw last || new Error('xHamster nicht erreichbar');
   }
+  const EP = 'https://www.eporner.com';
+  async function epApi(path, query) {
+    const url = EP + '/api/v2/video/' + path + '?' + new URLSearchParams(Object.assign({ thumbsize: 'big', format: 'json' }, query));
+    const r = await fetch(url, { referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error('Server antwortet mit Fehler ' + r.status);
+    return r.json();
+  }
   const SOURCES = {
     ph: {
       name: 'Pornhub',
@@ -284,7 +300,27 @@
       thumbHeaders: null,
       page: (id) => `${xhBase}/videos/${id}`,
     },
+    ep: {
+      name: 'Eporner',
+      web: true, // open API (CORS) + official embed player → works in the browser too
+      sorts: [['top-weekly', 'Beliebt'], ['top-rated', 'Top bewertet'], ['latest', 'Neu']],
+      async list({ q, sort, page }) {
+        return epList(await epApi('search/', { query: q || 'all', per_page: 36, page: page || 1, order: q ? 'most-popular' : (sort || 'top-weekly'), lq: 1, gay: 0 }));
+      },
+      async video(id) {
+        const v = epItem(await epApi('id/', { id }));
+        if (!v) throw new Error('Dieses Video ist nicht (mehr) verfügbar');
+        // related: same keywords
+        const kw = v.keywords.split(',').map(x => x.trim()).filter(Boolean).slice(0, 2).join(' ');
+        const related = kw ? await epApi('search/', { query: kw, per_page: 25, order: 'most-popular', lq: 1, gay: 0 }).then(epList).catch(() => []) : [];
+        return { title: v.title, duration: v.duration, thumbnail: v.thumbnail, uploaderName: '', embed: `${EP}/embed/${encodeURIComponent(id)}/`, related: related.filter(x => x.id !== id).slice(0, 24), thumbHeaders: null };
+      },
+      thumbHeaders: null,
+      page: (id) => `${EP}/video-${id}/`,
+    },
   };
+  /** Sources usable here: everything in the apps, only the open ones in the browser. */
+  const available = () => Object.keys(SOURCES).filter(k => native || SOURCES[k].web);
 
   // ───────── Thumbnails that need a Referer → loaded natively, shown as blob ─────────
   const thumbCache = new Map();
@@ -363,7 +399,7 @@
   function settingsHtml() {
     const s = Store.settings();
     return `<h2 class="set-group">🔞 Privater Bereich</h2>
-      <div class="row"><label for="s_privateArea"><b>Privater Bereich (18+)</b><small>Pornhub und xHamster im Strova-Player – nur für Erwachsene. Standardmäßig aus; ohne Verlauf und ohne Titel auf dem Sperrbildschirm.${native ? '' : ' Funktioniert nur in der Desktop- und Android-App.'}</small></label><span class="switch"><input type="checkbox" id="s_privateArea" ${s.privateArea ? 'checked' : ''}><span></span></span></div>
+      <div class="row"><label for="s_privateArea"><b>Privater Bereich (18+)</b><small>Pornhub und xHamster im Strova-Player – nur für Erwachsene. Standardmäßig aus; ohne Verlauf und ohne Titel auf dem Sperrbildschirm.${native ? ' Zusätzlich Eporner.' : ' Im Browser steht Eporner zur Verfügung, Pornhub und xHamster gibt es in der Desktop- und Android-App.'}</small></label><span class="switch"><input type="checkbox" id="s_privateArea" ${s.privateArea ? 'checked' : ''}><span></span></span></div>
       <div class="row" id="pvPassRow" ${s.privateArea ? '' : 'hidden'}><label><b>Passwort</b><small>${Lock.has() ? '🔒 Passwort ist gesetzt – der Bereich fragt bei jedem Öffnen danach.' : 'Kein Passwort – der Bereich öffnet sich ohne Abfrage.'}</small></label>
         <span style="display:flex;gap:8px;flex-wrap:wrap">${Lock.has() ? '<button class="btn" id="pvPassChange">Ändern</button><button class="btn danger" id="pvPassOff">Entfernen</button>' : '<button class="btn primary" id="pvPassSet">Passwort festlegen</button>'}</span></div>`;
   }
@@ -440,11 +476,9 @@
       return;
     }
     if (Lock.has() && !unlocked) return lockScreen(view, () => { if (isCurrent()) page(parts, params, view, token, isCurrent); });
-    if (!native) {
-      setView(emptyState('💻', 'Nur in der App', 'Browser blockieren den direkten Zugriff auf diese Seiten. Der private Bereich funktioniert in der Desktop- und Android-App von Strova.'));
-      return;
-    }
-    const src = SOURCES[parts[1]] ? parts[1] : (SOURCES[Store.settings().privateSrc] ? Store.settings().privateSrc : 'ph');
+    const avail = available();
+    const src = avail.includes(parts[1]) ? parts[1] : (avail.includes(Store.settings().privateSrc) ? Store.settings().privateSrc : avail[0]);
+    if (parts[1] && parts[1] !== src) { location.replace(`#/privat/${src}`); return; }
     if (parts[2] === 'v' && parts[3]) return watch(src, decodeURIComponent(parts[3]), view, isCurrent);
     Store.setSetting('privateSrc', src);
     return list(src, params, view, isCurrent);
@@ -480,9 +514,10 @@
     return `<div class="pv-head">
       <div class="page-head-row"><h1 class="page-title">🔞 Privat</h1>${Lock.has() ? '<button class="btn" id="pvLockNow" title="Bereich sperren">🔒 Sperren</button>' : ''}</div>
       <div class="pv-bar">
-        <div class="seg" role="tablist">${Object.entries(SOURCES).map(([k, v]) => `<button role="tab" data-src="${k}" class="${k === src ? 'active' : ''}" aria-selected="${k === src}">${v.name}</button>`).join('')}</div>
+        <div class="seg" role="tablist">${available().map(k => [k, SOURCES[k]]).map(([k, v]) => `<button role="tab" data-src="${k}" class="${k === src ? 'active' : ''}" aria-selected="${k === src}">${v.name}</button>`).join('')}</div>
         <form class="pv-search" id="pvSearch" autocomplete="off"><input type="search" id="pvQ" placeholder="${esc(S.name)} durchsuchen …" value="${esc(q || '')}" enterkeyhint="search" aria-label="Suchen"><button class="btn primary">Suchen</button></form>
       </div>
+      ${native ? '' : '<p class="sub pv-note">Im Browser gibt es Eporner. Pornhub und xHamster laufen in der Desktop- und Android-App von Strova.</p>'}
       ${q ? `<div class="chips"><button class="chip active" data-clear>✕ „${esc(q)}“</button></div>` : `<div class="chips">${S.sorts.map(([k, l]) => `<button class="chip ${k === sort ? 'active' : ''}" data-sort="${k}">${l}</button>`).join('')}</div>`}
     </div>`;
   }
@@ -544,6 +579,17 @@
     }
   }
 
+  /** Official embed player of the site (Eporner). In the Android app the media notification keeps it running in the background. */
+  function embedPlayer(host, url) {
+    const box = document.createElement('div');
+    box.className = 'player pv-embed';
+    box.innerHTML = `<iframe src="${UI().esc(url)}" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="no-referrer" title="Video"></iframe>`;
+    host.appendChild(box);
+    const N = root.StrovaNative;
+    if (N && N.available) N.update('video', { title: 'Strova', artist: 'Video', playing: true, on: {} });
+    return { el: box, video: null, destroy() { if (N && N.available) N.stop('video'); box.remove(); } };
+  }
+
   async function watch(src, id, view, isCurrent) {
     const { setView, esc, emptyState } = UI();
     const S = SOURCES[src];
@@ -565,11 +611,12 @@
     const host = view.querySelector('#playerHost');
     host.innerHTML = '';
     const goNext = () => { const n = d.related[0]; if (n && Store.settings().autoplayNext) location.hash = `#/privat/${src}/v/${encodeURIComponent(n.id)}`; };
-    player = StrovaPlayer.create(host, {
+    if (d.embed) player = embedPlayer(host, d.embed);
+    else player = StrovaPlayer.create(host, {
       data: { id: 'privat:' + src + ':' + id, title: d.title, uploaderName: d.uploaderName, duration: d.duration, hls: d.hls, videoStreams: [], audioStreams: [], subtitles: [], thumbnail: S.thumbHeaders ? '' : d.thumbnail, source: 'private', private: true, hlsLoader: d.loader },
       startAt: 0, autoplay: true, onEnded: d.related.length ? goNext : null,
     });
-    if (S.thumbHeaders && d.thumbnail) loadThumb(d.thumbnail, S.thumbHeaders).then(u => { if (u && player && isCurrent()) player.video.poster = u; });
+    if (S.thumbHeaders && d.thumbnail && player.video) loadThumb(d.thumbnail, S.thumbHeaders).then(u => { if (u && player && isCurrent()) player.video.poster = u; });
     view.querySelector('#pvInfo').innerHTML = `<h1 class="watch-title">${esc(d.title)}</h1>
       <div class="pv-watch-bar"><span class="sub">${esc([S.name, d.uploaderName].filter(Boolean).join(' · '))}</span>
       <span style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#/privat/${src}">◀ Zurück</a><a class="btn" href="${esc(S.page(id))}" target="_blank" rel="noopener noreferrer">Auf ${esc(S.name)} öffnen</a></span></div>`;

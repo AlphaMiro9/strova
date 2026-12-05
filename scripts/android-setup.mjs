@@ -18,9 +18,25 @@ const must = (cond, msg) => { if (!cond) { console.error('android-setup: ' + msg
 // 1) Java sources
 const javaDir = path.join(app, 'src/main/java/app/strova/player');
 must(fs.existsSync(javaDir), 'Java-Ordner fehlt: ' + javaDir);
-for (const f of ['MainActivity.java', 'StrovaMediaPlugin.java', 'StrovaMediaService.java']) {
+for (const f of ['MainActivity.java', 'StrovaMediaPlugin.java', 'StrovaMediaService.java', 'StrovaWebView.java']) {
   fs.copyFileSync(path.join(root, 'scripts/android', f), path.join(javaDir, f));
 }
+
+// 1b) own WebView (keeps playing in the background) – replaces Capacitor's layout of the same name
+const layoutDir = path.join(app, 'src/main/res/layout');
+fs.mkdirSync(layoutDir, { recursive: true });
+fs.writeFileSync(path.join(layoutDir, 'bridge_layout_main.xml'), `<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <app.strova.player.StrovaWebView
+        android:id="@+id/webview"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>
+`);
 
 // 2) Manifest: permissions + service
 const manPath = path.join(app, 'src/main/AndroidManifest.xml');

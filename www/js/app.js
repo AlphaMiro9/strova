@@ -1125,7 +1125,7 @@
   // small UI toolkit for the other page modules (drama.js, soaps.js)
   window.StrovaUI = { esc, num, toast, burst, setView, emptyState, errorState, bindRetry, videoCard, grid, skeletonGrid };
 
-  window.STROVA_VERSION = '1.4.0';
+  window.STROVA_VERSION = '1.4.1';
   applyTheme();
   if (window.Privat) Privat.updateNav();
   route();
