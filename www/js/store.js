@@ -34,6 +34,8 @@
     privateArea: false, // 18+ area – off unless switched on in the settings
     privatePass: null,
     privateSrc: 'ph',
+    privateMode: 'straight', // private area: straight | lesbian | gay
+    privateSaved: [], // private area: saved searches
   };
 
   const LIMIT_HISTORY = 300;

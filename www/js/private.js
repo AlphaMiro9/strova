@@ -1,7 +1,7 @@
-/* Strova – privater Bereich (18+): Pornhub und xHamster im eigenen Strova-Player, Eporner über seine offene
-   Schnittstelle und den offiziellen Einbett-Player. Standardmäßig aus (Einstellungen), optional mit Passwort
-   gesperrt. Kein Verlauf, keine Fortsetzen-Punkte, neutrale Anzeige auf dem Sperrbildschirm.
-   Pornhub/xHamster brauchen native Anfragen (Desktop- und Android-App); Eporner läuft überall, auch im Browser. */
+/* Strova – privater Bereich (18+): Pornhub, xHamster, YouPorn und RedTube im eigenen Strova-Player, Eporner
+   über seine offene Schnittstelle und den offiziellen Einbett-Player. Hetero/Lesbisch/Gay, Kategorien, gemerkte Suchen.
+   Standardmäßig aus (Einstellungen), optional mit Passwort gesperrt. Kein Verlauf, keine Fortsetzen-Punkte,
+   neutrale Anzeige auf dem Sperrbildschirm. Alles außer Eporner braucht native Anfragen (Desktop- und Android-App). */
 (function (root) {
   'use strict';
   const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
@@ -146,7 +146,40 @@
   }
   const epList = (j) => ((j && j.videos) || []).map(epItem).filter(Boolean);
 
-  const parse = { phList, phVideo, xhList, xhVideo, xhUrl, mergeMasters, balanced, unent, epItem, epList };
+  /** YouPorn / RedTube list page (same network as Pornhub) → [{id, title, thumbnail, duration, uploaderName}] */
+  function ayList(html) {
+    const out = [], seen = new Set();
+    const parts = String(html).split(/(?=<(?:article|li)\s[^>]*?data-video-id="\d+")/);
+    for (let k = 1; k < parts.length; k++) {
+      const b = parts[k].slice(0, 7000);
+      const head = (b.match(/^<[^>]*>/) || [''])[0];
+      // the link holds the id of the watch page (YouPorn's data-video-id is sometimes a different, internal one)
+      const link = b.match(/<a\s[^>]*href="(?:https:\/\/[^"/]+)?\/(?:watch\/)?(\d+)(?:[/?"])/);
+      const id = link ? link[1] : attr(head, 'data-video-id');
+      if (!id || seen.has(id)) continue;
+      const img = (b.match(/<img[^>]*>/) || [''])[0];
+      const thumb = [attr(img, 'data-o_thumb'), attr(img, 'data-poster'), attr(img, 'data-src'), attr(img, 'src')].find(u => /^https:/.test(u)) || '';
+      const title = attr(head, 'aria-label') || attr(img, 'alt') || ((b.match(/video-title-text[^>]*>\s*(?:<span>)?([^<]+)/) || [])[1] || '');
+      if (!title.trim()) continue;
+      seen.add(id);
+      out.push({ id, title: unent(title).trim(), thumbnail: thumb, duration: toSec((b.match(/tm_video_duration[^>]*>(?:\s*<span>)?\s*([\d:]+)/) || [])[1]), uploaderName: attr(head, 'data-uploader-name'), views: null });
+    }
+    return out;
+  }
+  /** YouPorn / RedTube video page → {title, duration, thumbnail, uploaderName, hls: [{url}]} (url = list of qualities as JSON) */
+  function ayVideo(html) {
+    const v = phVideo(html);
+    const mp4 = (jsonAfter(String(html), '"mediaDefinitions":', '[') || []).find(d => d && d.format === 'mp4' && typeof d.videoUrl === 'string' && d.videoUrl);
+    v.mp4 = mp4 ? mp4.videoUrl : ''; // some videos only come as MP4 files
+    if (!v.uploaderName) {
+      const s = String(html);
+      const m = s.match(/video-infobox-link[^>]*>([^<]+)</) || s.match(/"author":"((?:[^"\\]|\\.)*)"/);
+      v.uploaderName = m ? unent(m[1]).trim() : '';
+    }
+    return v;
+  }
+
+  const parse = { phList, phVideo, xhList, xhVideo, xhUrl, mergeMasters, balanced, unent, epItem, epList, ayList, ayVideo };
   if (typeof module !== 'undefined' && module.exports) { module.exports = parse; }
   if (typeof window === 'undefined') return;
 
@@ -240,6 +273,57 @@
     }
     throw last || new Error('xHamster nicht erreichbar');
   }
+  /** Fetches every single-quality HLS playlist (≤ 1080p) and merges them into one master playlist (blob URL). */
+  async function mergedHls(defs, headers) {
+    const seen = new Set();
+    const pick = defs.filter(d => d.quality <= 1080 && !seen.has(d.quality) && seen.add(d.quality));
+    const masters = await Promise.all(pick.map(d => nget(d.url, { headers }).then(r => (r.status === 200 && /#EXTM3U/.test(r.data) ? { text: r.data, url: r.url || d.url, quality: d.quality } : null)).catch(() => null)));
+    const merged = mergeMasters(masters.filter(Boolean));
+    return merged ? URL.createObjectURL(new Blob([merged], { type: 'application/vnd.apple.mpegurl' })) : '';
+  }
+  /** YouPorn and RedTube work like Pornhub: list pages in HTML, the video page names a JSON list of HLS qualities. */
+  function ayloSource(name, base, urls) {
+    const head = { 'User-Agent': UA, Referer: base + '/', Cookie: 'age_verified=1; platform=pc' };
+    return {
+      name,
+      sorts: [['mv', 'Beliebt'], ['tr', 'Top bewertet'], ['new', 'Neu']],
+      async list(o) { return ayList(await getPage(base + urls.list(o), head)); },
+      async video(id) {
+        const html = await getPage(base + urls.watch(id), head);
+        const v = ayVideo(html);
+        if (!v.hls.length && !v.mp4) throw new Error(/mediaDefinitions/.test(html) ? 'Kein Stream gefunden' : 'Dieses Video ist nicht (mehr) verfügbar');
+        const related = ayList(html).filter(x => x.id !== id).slice(0, 24);
+        const remote = async (url) => { const r = await nget(new URL(url, base).href, { headers: head }); const j = JSON.parse(r.data); return Array.isArray(j) ? j : []; };
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2 && v.hls.length; attempt++) {
+          let defs = [];
+          try {
+            defs = (await remote(v.hls[0].url)).filter(d => d && d.format === 'hls' && d.videoUrl).map(d => ({ quality: parseInt(d.quality, 10) || 0, url: d.videoUrl })).sort((a, b) => b.quality - a.quality);
+          } catch (e) { lastErr = e; continue; }
+          if (!defs.length) { lastErr = new Error('Kein Stream gefunden'); continue; }
+          const hls = await mergedHls(defs, head);
+          if (!hls) { lastErr = new Error(`Der ${name}-Server hat den Stream abgelehnt – bitte erneut versuchen`); continue; }
+          return { title: v.title, duration: v.duration, thumbnail: v.thumbnail, uploaderName: v.uploaderName, hls, blob: hls, loader: makeLoader(head), related, thumbHeaders: head };
+        }
+        // fallback: plain MP4 files (the CDN allows them without Referer)
+        if (v.mp4) {
+          try {
+            const seen = new Set();
+            const videoStreams = (await remote(v.mp4)).filter(d => d && d.videoUrl && d.format === 'mp4')
+              .map(d => ({ quality: (parseInt(d.quality, 10) || 0) + 'p', url: d.videoUrl, mimeType: 'video/mp4', videoOnly: false }))
+              .filter(s => parseInt(s.quality, 10) <= 1080 && !seen.has(s.quality) && seen.add(s.quality));
+            if (videoStreams.length) return { title: v.title, duration: v.duration, thumbnail: v.thumbnail, uploaderName: v.uploaderName, hls: '', videoStreams, loader: null, related, thumbHeaders: head };
+          } catch (e) { lastErr = e; }
+        }
+        throw lastErr || new Error('Kein Stream gefunden');
+      },
+      thumbHeaders: head, // the image CDN wants the site as Referer
+
+      page: (id) => base + urls.watch(id),
+    };
+  }
+  const qs = (path, params) => { const p = Object.entries(params).filter(([, v]) => v != null && v !== '').map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&'); return p ? path + (path.includes('?') ? '&' : '?') + p : path; };
+  const pg = (page) => (page > 1 ? page : null);
   const EP = 'https://www.eporner.com';
   async function epApi(path, query) {
     const url = EP + '/api/v2/video/' + path + '?' + new URLSearchParams(Object.assign({ thumbsize: 'big', format: 'json' }, query));
@@ -251,12 +335,19 @@
     ph: {
       name: 'Pornhub',
       sorts: [['mv', 'Beliebt'], ['tr', 'Top bewertet'], ['cm', 'Neu']],
-      async list({ q, sort, page }) {
+      async list({ q, sort, page, gay }) {
         const p = page > 1 ? '&page=' + page : '';
-        const url = q ? `${PH}/video/search?search=${encodeURIComponent(q)}${p}`
-          : sort === 'cm' ? `${PH}/video?o=cm${p}` : `${PH}/video?o=${sort === 'tr' ? 'tr' : 'mv'}&t=w${p}`;
+        const g = gay ? '/gay' : '';
+        // "lesbian" alone → Pornhub's own lesbian category (better than the search)
+        const c = !gay && q === 'lesbian' ? 'c=27&' : '';
+        const url = q && !c ? `${PH}${g}/video/search?search=${encodeURIComponent(q)}${p}`
+          : sort === 'cm' ? `${PH}${g}/video?${c}o=cm${p}` : `${PH}${g}/video?${c}o=${sort === 'tr' ? 'tr' : 'mv'}&t=w${p}`;
         const html = await getPage(url, PH_HEAD);
-        const list = phList(html);
+        // the page header carries a menu of "hottest" videos → only read the real result list
+        let at = html.indexOf('id="videoSearchResult"');
+        if (at < 0) at = html.indexOf('id="videoCategory"');
+        const end = at >= 0 ? html.indexOf('id="bottomVideos"', at) : -1;
+        const list = phList(at >= 0 ? html.slice(at, end > at ? end : undefined) : html);
         if (!list.length && /leastFactor|RNKEY/.test(html)) throw new Error('Pornhub hat eine Sicherheitsabfrage geschickt – bitte gleich noch einmal versuchen');
         return list;
       },
@@ -271,12 +362,8 @@
             throw new Error(/mediaDefinitions/.test(html) ? 'Kein Stream gefunden' : 'Dieses Video ist nicht (mehr) verfügbar');
           }
           // one master playlist with every quality → adaptive quality in the Strova player
-          const seen = new Set();
-          const defs = v.hls.filter(d => d.quality <= 1080 && !seen.has(d.quality) && seen.add(d.quality));
-          const masters = await Promise.all(defs.map(d => nget(d.url, { headers: PH_HEAD }).then(r => (r.status === 200 && /#EXTM3U/.test(r.data) ? { text: r.data, url: r.url || d.url, quality: d.quality } : null)).catch(() => null)));
-          const merged = mergeMasters(masters.filter(Boolean));
-          if (!merged) { lastErr = new Error('Der Pornhub-Server hat den Stream abgelehnt – bitte erneut versuchen'); continue; }
-          const hls = URL.createObjectURL(new Blob([merged], { type: 'application/vnd.apple.mpegurl' }));
+          const hls = await mergedHls(v.hls, PH_HEAD);
+          if (!hls) { lastErr = new Error('Der Pornhub-Server hat den Stream abgelehnt – bitte erneut versuchen'); continue; }
           return { title: v.title, duration: v.duration, thumbnail: v.thumbnail, uploaderName: v.uploaderName, hls, blob: hls, loader: makeLoader(PH_HEAD), related: phList(html).filter(x => x.id !== id).slice(0, 24), thumbHeaders: PH_HEAD };
         }
         throw lastErr || new Error('Kein Stream gefunden');
@@ -287,10 +374,10 @@
     xh: {
       name: 'xHamster',
       sorts: [['best', 'Beliebt'], ['new', 'Neu'], ['home', 'Empfohlen']],
-      async list({ q, sort, page }) {
+      async list({ q, sort, page, gay }) {
         const p = page > 1 ? (q ? '?page=' + page : '/' + page) : '';
-        const path = q ? '/search/' + encodeURIComponent(q) + p : sort === 'new' ? '/newest' + p : sort === 'home' ? (page > 1 ? '/' + page : '/') : '/best/weekly' + p;
-        return xhList(await xhGet(path));
+        const path = q ? '/search/' + encodeURIComponent(q) + p : sort === 'new' ? '/newest' + p : sort === 'home' ? (page > 1 ? '/' + page : (gay ? '' : '/')) : '/best/weekly' + p;
+        return xhList(await xhGet((gay ? '/gay' : '') + path));
       },
       async video(id) {
         const v = xhVideo(await xhGet('/videos/' + encodeURIComponent(id)));
@@ -304,20 +391,36 @@
       name: 'Eporner',
       web: true, // open API (CORS) + official embed player → works in the browser too
       sorts: [['top-weekly', 'Beliebt'], ['top-rated', 'Top bewertet'], ['latest', 'Neu']],
-      async list({ q, sort, page }) {
-        return epList(await epApi('search/', { query: q || 'all', per_page: 36, page: page || 1, order: q ? 'most-popular' : (sort || 'top-weekly'), lq: 1, gay: 0 }));
+      async list({ q, sort, page, gay }) {
+        return epList(await epApi('search/', { query: q || 'all', per_page: 36, page: page || 1, order: q ? 'top-weekly' : (sort || 'top-weekly'), lq: 1, gay: gay ? 2 : 0 })); // 'top-weekly' gives the most fitting hits for searches
       },
       async video(id) {
         const v = epItem(await epApi('id/', { id }));
         if (!v) throw new Error('Dieses Video ist nicht (mehr) verfügbar');
-        // related: same keywords
+        // related: same keywords (and the same section)
         const kw = v.keywords.split(',').map(x => x.trim()).filter(Boolean).slice(0, 2).join(' ');
-        const related = kw ? await epApi('search/', { query: kw, per_page: 25, order: 'most-popular', lq: 1, gay: 0 }).then(epList).catch(() => []) : [];
+        const related = kw ? await epApi('search/', { query: kw, per_page: 25, order: 'most-popular', lq: 1, gay: mode() === 'gay' ? 2 : 0 }).then(epList).catch(() => []) : [];
         return { title: v.title, duration: v.duration, thumbnail: v.thumbnail, uploaderName: '', embed: `${EP}/embed/${encodeURIComponent(id)}/`, related: related.filter(x => x.id !== id).slice(0, 24), thumbHeaders: null };
       },
       thumbHeaders: null,
       page: (id) => `${EP}/video-${id}/`,
     },
+    yp: ayloSource('YouPorn', 'https://www.youporn.com', {
+      list: ({ q, sort, page, gay }) => {
+        const g = gay ? '/gay' : '';
+        if (q) return qs(g + '/search/', { query: q, page: pg(page) });
+        return qs(g + (sort === 'tr' ? '/top_rated/' : sort === 'new' ? '/browse/time/' : '/most_viewed/'), { page: pg(page) });
+      },
+      watch: (id) => `/watch/${encodeURIComponent(id)}/`,
+    }),
+    rt: ayloSource('RedTube', 'https://www.redtube.com', {
+      list: ({ q, sort, page, gay }) => {
+        if (q) return qs(gay ? '/gay' : '/', { search: q, page: pg(page) });
+        if (gay) return qs('/gay', { sorting: sort === 'tr' ? 'rating' : sort === 'new' ? 'newest' : 'mostviewed', period: sort === 'new' ? null : 'weekly', page: pg(page) });
+        return qs(sort === 'tr' ? '/top' : sort === 'new' ? '/newest' : '/mostviewed', { period: sort === 'new' ? null : 'weekly', page: pg(page) });
+      },
+      watch: (id) => '/' + encodeURIComponent(id),
+    }),
   };
   /** Sources usable here: everything in the apps, only the open ones in the browser. */
   const available = () => Object.keys(SOURCES).filter(k => native || SOURCES[k].web);
@@ -399,7 +502,7 @@
   function settingsHtml() {
     const s = Store.settings();
     return `<h2 class="set-group">🔞 Privater Bereich</h2>
-      <div class="row"><label for="s_privateArea"><b>Privater Bereich (18+)</b><small>Pornhub und xHamster im Strova-Player – nur für Erwachsene. Standardmäßig aus; ohne Verlauf und ohne Titel auf dem Sperrbildschirm.${native ? ' Zusätzlich Eporner.' : ' Im Browser steht Eporner zur Verfügung, Pornhub und xHamster gibt es in der Desktop- und Android-App.'}</small></label><span class="switch"><input type="checkbox" id="s_privateArea" ${s.privateArea ? 'checked' : ''}><span></span></span></div>
+      <div class="row"><label for="s_privateArea"><b>Privater Bereich (18+)</b><small>Pornhub, xHamster, YouPorn und RedTube im Strova-Player – nur für Erwachsene, mit Hetero-, Lesbisch- und Gay-Bereich, Kategorien und gemerkten Suchen. Standardmäßig aus; ohne Verlauf und ohne Titel auf dem Sperrbildschirm.${native ? ' Zusätzlich Eporner.' : ' Im Browser steht Eporner zur Verfügung, die anderen Seiten gibt es in der Desktop- und Android-App.'}</small></label><span class="switch"><input type="checkbox" id="s_privateArea" ${s.privateArea ? 'checked' : ''}><span></span></span></div>
       <div class="row" id="pvPassRow" ${s.privateArea ? '' : 'hidden'}><label><b>Passwort</b><small>${Lock.has() ? '🔒 Passwort ist gesetzt – der Bereich fragt bei jedem Öffnen danach.' : 'Kein Passwort – der Bereich öffnet sich ohne Abfrage.'}</small></label>
         <span style="display:flex;gap:8px;flex-wrap:wrap">${Lock.has() ? '<button class="btn" id="pvPassChange">Ändern</button><button class="btn danger" id="pvPassOff">Entfernen</button>' : '<button class="btn primary" id="pvPassSet">Passwort festlegen</button>'}</span></div>`;
   }
@@ -425,7 +528,7 @@
     if (!sw) return;
     sw.addEventListener('change', async () => {
       if (sw.checked) {
-        if (!confirm('Der private Bereich zeigt Inhalte nur für Erwachsene (Pornhub, xHamster).\n\nBist du mindestens 18 Jahre alt?')) { sw.checked = false; return; }
+        if (!confirm('Der private Bereich zeigt Inhalte nur für Erwachsene (Pornhub, xHamster, YouPorn, RedTube, Eporner).\n\nBist du mindestens 18 Jahre alt?')) { sw.checked = false; return; }
         Store.setSetting('privateArea', true); UI().toast('Privater Bereich eingeschaltet');
       } else {
         if (Lock.has() && !(await askCurrent('Privaten Bereich ausschalten'))) { sw.checked = true; return; }
@@ -508,35 +611,89 @@
     });
   }
 
-  function header(src, q, sort) {
+  const saved = () => (Array.isArray(Store.settings().privateSaved) ? Store.settings().privateSaved : []);
+  const sameQ = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  // Section: hetero / lesbian (search term on every site) / gay (own section of every site)
+  const MODES = [['straight', 'Hetero'], ['lesbian', 'Lesbisch'], ['gay', 'Gay']];
+  const mode = () => (MODES.some(([k]) => k === Store.settings().privateMode) ? Store.settings().privateMode : 'straight');
+  // Categories: [label, search term]
+  const CATS = {
+    straight: [['Amateur', 'amateur'], ['Big Ass', 'big ass'], ['Big Tits', 'big tits'], ['MILF', 'milf'], ['Anal', 'anal'], ['Blowjob', 'blowjob'], ['Hardcore', 'hardcore'], ['Homemade', 'homemade'], ['POV', 'pov'], ['Asian', 'asian'], ['Latina', 'latina'], ['Ebony', 'ebony'], ['Blonde', 'blonde'], ['Brunette', 'brunette'], ['Redhead', 'redhead'], ['BBW', 'bbw'], ['Mature', 'mature'], ['Creampie', 'creampie'], ['Cumshot', 'cumshot'], ['Threesome', 'threesome'], ['Interracial', 'interracial'], ['Public', 'public'], ['Massage', 'massage'], ['Lingerie', 'lingerie'], ['Squirt', 'squirt'], ['Solo', 'solo'], ['Toys', 'toys'], ['Webcam', 'webcam'], ['Romantic', 'romantic'], ['Compilation', 'compilation']],
+    lesbian: [['Amateur', 'amateur'], ['Big Ass', 'big ass'], ['Big Tits', 'big tits'], ['MILF', 'milf'], ['Scissoring', 'scissoring'], ['Strap-on', 'strapon'], ['Kissing', 'kissing'], ['Squirt', 'squirt'], ['Massage', 'massage'], ['Asian', 'asian'], ['Latina', 'latina'], ['Ebony', 'ebony'], ['Blonde', 'blonde'], ['Redhead', 'redhead'], ['Mature', 'mature'], ['Toys', 'toys'], ['Threesome', 'threesome'], ['Homemade', 'homemade'], ['Romantic', 'romantic']],
+    gay: [['Amateur', 'amateur'], ['Big Dick', 'big dick'], ['Bareback', 'bareback'], ['Muscle', 'muscle'], ['Daddy', 'daddy'], ['Bear', 'bear'], ['Twink', 'twink'], ['Black', 'black'], ['Latino', 'latino'], ['Asian', 'asian'], ['Interracial', 'interracial'], ['Threesome', 'threesome'], ['Solo', 'solo'], ['Homemade', 'homemade'], ['Public', 'public'], ['Massage', 'massage'], ['POV', 'pov'], ['Cumshot', 'cumshot']],
+  };
+  const CATS_SHORT = 10; // shown before "Alle Kategorien" opens the rest
+  let catsOpen = false;
+  const catLabel = (m, c) => { const x = CATS[m].find(([, t]) => t === c); return x ? x[0] : c; };
+  const hashFor = (src, o) => { const p = new URLSearchParams(); if (o.c) p.set('c', o.c); if (o.q) p.set('q', o.q); if (o.s) p.set('s', o.s); const s = p.toString(); return `#/privat/${src}${s ? '?' + s : ''}`; };
+  function header(src, q, sort, cat) {
     const esc = UI().esc;
     const S = SOURCES[src];
+    const m = mode();
+    const sv = saved();
+    const isSaved = q && sv.some(x => sameQ(x, q));
+    const modeName = m === 'straight' ? '' : ' ' + MODES.find(([k]) => k === m)[1];
+    const searching = q || cat || m === 'lesbian';
     return `<div class="pv-head">
       <div class="page-head-row"><h1 class="page-title">🔞 Privat</h1>${Lock.has() ? '<button class="btn" id="pvLockNow" title="Bereich sperren">🔒 Sperren</button>' : ''}</div>
       <div class="pv-bar">
-        <div class="seg" role="tablist">${available().map(k => [k, SOURCES[k]]).map(([k, v]) => `<button role="tab" data-src="${k}" class="${k === src ? 'active' : ''}" aria-selected="${k === src}">${v.name}</button>`).join('')}</div>
-        <form class="pv-search" id="pvSearch" autocomplete="off"><input type="search" id="pvQ" placeholder="${esc(S.name)} durchsuchen …" value="${esc(q || '')}" enterkeyhint="search" aria-label="Suchen"><button class="btn primary">Suchen</button></form>
+        <div class="seg" role="tablist" aria-label="Seite">${available().map(k => [k, SOURCES[k]]).map(([k, v]) => `<button role="tab" data-src="${k}" class="${k === src ? 'active' : ''}" aria-selected="${k === src}">${v.name}</button>`).join('')}</div>
+        <div class="seg" role="tablist" aria-label="Bereich">${MODES.map(([k, l]) => `<button role="tab" data-mode="${k}" class="${k === m ? 'active' : ''}" aria-selected="${k === m}">${l}</button>`).join('')}</div>
+        <form class="pv-search" id="pvSearch" autocomplete="off"><input type="search" id="pvQ" placeholder="${esc(S.name + modeName)} durchsuchen …" value="${esc(q || '')}" enterkeyhint="search" aria-label="Suchen"><button class="btn primary">Suchen</button></form>
       </div>
-      ${native ? '' : '<p class="sub pv-note">Im Browser gibt es Eporner. Pornhub und xHamster laufen in der Desktop- und Android-App von Strova.</p>'}
-      ${q ? `<div class="chips"><button class="chip active" data-clear>✕ „${esc(q)}“</button></div>` : `<div class="chips">${S.sorts.map(([k, l]) => `<button class="chip ${k === sort ? 'active' : ''}" data-sort="${k}">${l}</button>`).join('')}</div>`}
+      ${native ? '' : '<p class="sub pv-note">Im Browser gibt es Eporner. Pornhub, xHamster, YouPorn und RedTube laufen in der Desktop- und Android-App von Strova.</p>'}
+      <div class="chips pv-cats" aria-label="Kategorien"><span class="pv-saved-label">Kategorien</span>${CATS[m].map(([l, t], i) => (catsOpen || i < CATS_SHORT || t === cat ? `<button class="chip ${t === cat ? 'active' : ''}" data-cat="${esc(t)}">${esc(l)}</button>` : '')).join('')}${CATS[m].length > CATS_SHORT ? `<button class="chip pv-more-cats" data-morecats>${catsOpen ? '▴ Weniger' : `▾ Alle Kategorien (${CATS[m].length})`}</button>` : ''}</div>
+      ${q || cat ? `<div class="chips">${cat ? `<button class="chip active" data-uncat>✕ ${esc(catLabel(m, cat))}</button>` : ''}${q ? `<button class="chip active" data-clear>✕ „${esc(q)}“</button><button class="chip" data-save>${isSaved ? '★ Gemerkt' : '☆ Suche merken'}</button>` : ''}</div>` : searching ? '' : `<div class="chips">${S.sorts.map(([k, l]) => `<button class="chip ${k === sort ? 'active' : ''}" data-sort="${k}">${l}</button>`).join('')}</div>`}
+      ${sv.length ? `<div class="chips pv-saved"><span class="pv-saved-label">⭐ Gemerkt</span>${sv.map((x, i) => `<span class="chip pv-sv ${q && sameQ(x, q) ? 'active' : ''}"><button data-q="${i}">${esc(x)}</button><button data-unsave="${i}" aria-label="„${esc(x)}“ entfernen" title="Entfernen">✕</button></span>`).join('')}</div>` : ''}
     </div>`;
   }
-  function bindHeader(view, src, q, sort) {
-    view.querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', () => { location.hash = `#/privat/${b.dataset.src}${q ? '?q=' + encodeURIComponent(q) : ''}`; }));
-    view.querySelectorAll('[data-sort]').forEach(b => b.addEventListener('click', () => { location.hash = `#/privat/${src}?s=${b.dataset.sort}`; }));
-    const clear = view.querySelector('[data-clear]'); if (clear) clear.addEventListener('click', () => { location.hash = `#/privat/${src}`; });
-    view.querySelector('#pvSearch').addEventListener('submit', (e) => { e.preventDefault(); const v = view.querySelector('#pvQ').value.trim(); location.hash = `#/privat/${src}${v ? '?q=' + encodeURIComponent(v) : ''}`; });
+  function bindHeader(view, src, q, sort, cat, rerender) {
+    view.querySelectorAll('[data-src]').forEach(b => b.addEventListener('click', () => { location.hash = hashFor(b.dataset.src, { q, c: cat }); }));
+    view.querySelectorAll('[data-sort]').forEach(b => b.addEventListener('click', () => { location.hash = hashFor(src, { s: b.dataset.sort }); }));
+    view.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.mode === mode()) return;
+      Store.setSetting('privateMode', b.dataset.mode);
+      // categories differ per section → drop the category, keep the search
+      if (cat) location.hash = hashFor(src, { q }); else rerender();
+    }));
+    view.querySelectorAll('[data-cat]').forEach(b => b.addEventListener('click', () => { location.hash = hashFor(src, { q, c: b.dataset.cat === cat ? '' : b.dataset.cat }); }));
+    const more = view.querySelector('[data-morecats]'); if (more) more.addEventListener('click', () => { catsOpen = !catsOpen; rerender(); });
+    const uncat = view.querySelector('[data-uncat]'); if (uncat) uncat.addEventListener('click', () => { location.hash = hashFor(src, { q }); });
+    const clear = view.querySelector('[data-clear]'); if (clear) clear.addEventListener('click', () => { location.hash = hashFor(src, { c: cat }); });
+    const save = view.querySelector('[data-save]');
+    if (save) save.addEventListener('click', () => {
+      const sv = saved();
+      const has = sv.some(x => sameQ(x, q));
+      Store.setSetting('privateSaved', has ? sv.filter(x => !sameQ(x, q)) : [q, ...sv].slice(0, 30));
+      UI().toast(has ? 'Suche entfernt' : '⭐ Suche gemerkt');
+      rerender();
+    });
+    view.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => { const x = saved()[+b.dataset.q]; if (x) location.hash = hashFor(src, { q: x }); }));
+    view.querySelectorAll('[data-unsave]').forEach(b => b.addEventListener('click', () => {
+      const sv = saved(); const x = sv[+b.dataset.unsave]; if (x == null) return;
+      Store.setSetting('privateSaved', sv.filter((_, i) => i !== +b.dataset.unsave));
+      UI().toast('Suche „' + x + '“ entfernt'); rerender();
+    }));
+    view.querySelector('#pvSearch').addEventListener('submit', (e) => { e.preventDefault(); const v = view.querySelector('#pvQ').value.trim(); location.hash = hashFor(src, { q: v, c: cat }); });
     const lock = view.querySelector('#pvLockNow'); if (lock) lock.addEventListener('click', () => { unlocked = false; location.hash = '#/'; UI().toast('🔒 Gesperrt'); });
   }
 
-  async function list(src, params, view, isCurrent) {
+  let listGen = 0;
+  async function list(src, params, view, routeCurrent) {
     const { setView, skeletonGrid, emptyState } = UI();
     const q = params.get('q') || '';
     const S = SOURCES[src];
     const sort = params.get('s') || S.sorts[0][0];
-    const key = src + '|' + q + '|' + sort;
-    setView(header(src, q, sort) + `<div id="pvList">${skeletonGrid(12)}</div><div class="pv-more" id="pvMore"></div>`);
-    bindHeader(view, src, q, sort);
+    const m = mode();
+    const cat = CATS[m].some(([, t]) => t === params.get('c')) ? params.get('c') : '';
+    const gay = m === 'gay';
+    // what the site is asked for: section word (lesbian) + category + own search
+    const query = [m === 'lesbian' ? 'lesbian' : '', cat, q].filter(Boolean).join(' ');
+    const key = src + '|' + query + '|' + sort + '|' + m;
+    const gen = ++listGen;
+    const isCurrent = () => routeCurrent() && gen === listGen;
+    setView(header(src, q, sort, cat) + `<div id="pvList">${skeletonGrid(12)}</div><div class="pv-more" id="pvMore"></div>`);
+    bindHeader(view, src, q, sort, cat, () => { if (routeCurrent()) { if (listState && isCurrent()) listState.scroll = window.scrollY; list(src, params, view, routeCurrent); } });
     const box = view.querySelector('#pvList'), more = view.querySelector('#pvMore');
     const st = listState && listState.key === key ? listState : (listState = { key, items: [], page: 0, done: false, scroll: 0 });
     const render = (from) => {
@@ -552,7 +709,7 @@
       if (busy || st.done) return; busy = true;
       const b = more.querySelector('#pvMoreBtn'); if (b) { b.disabled = true; b.textContent = 'Lädt …'; }
       try {
-        const got = await S.list({ q, sort, page: st.page + 1 });
+        const got = await S.list({ q: query, sort, page: st.page + 1, gay });
         if (!isCurrent()) return;
         const have = new Set(st.items.map(x => x.id));
         const fresh = got.filter(x => !have.has(x.id));
@@ -613,7 +770,7 @@
     const goNext = () => { const n = d.related[0]; if (n && Store.settings().autoplayNext) location.hash = `#/privat/${src}/v/${encodeURIComponent(n.id)}`; };
     if (d.embed) player = embedPlayer(host, d.embed);
     else player = StrovaPlayer.create(host, {
-      data: { id: 'privat:' + src + ':' + id, title: d.title, uploaderName: d.uploaderName, duration: d.duration, hls: d.hls, videoStreams: [], audioStreams: [], subtitles: [], thumbnail: S.thumbHeaders ? '' : d.thumbnail, source: 'private', private: true, hlsLoader: d.loader },
+      data: { id: 'privat:' + src + ':' + id, title: d.title, uploaderName: d.uploaderName, duration: d.duration, hls: d.hls, videoStreams: d.videoStreams || [], audioStreams: [], subtitles: [], thumbnail: S.thumbHeaders ? '' : d.thumbnail, source: 'private', private: true, hlsLoader: d.loader },
       startAt: 0, autoplay: true, onEnded: d.related.length ? goNext : null,
     });
     if (S.thumbHeaders && d.thumbnail && player.video) loadThumb(d.thumbnail, S.thumbHeaders).then(u => { if (u && player && isCurrent()) player.video.poster = u; });
