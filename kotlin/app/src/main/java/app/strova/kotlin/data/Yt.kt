@@ -125,9 +125,49 @@ object Yt {
         out.values.toList()
     }
 
+    // ── going easy on YouTube ──
+    // Too many requests in a short time → YouTube answers "confirm you're not a bot". Stream infos are cached
+    // for an hour; on the bot answer that video waits 3 min, after two hits within 2 min everything waits.
+    class BotBlocked(val until: Long) : Exception("YouTube bremst gerade – Strova wartet kurz und versucht es dann erneut.")
+    private const val BOT_PAUSE = 3 * 60 * 1000L
+    @Volatile private var botUntil = 0L
+    private val botIds = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val botHits = mutableListOf<Long>()
+    private val infoCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, StreamInfo>>()
+    private val botText = Regex("not a bot|sign in to confirm|kein Bot", RegexOption.IGNORE_CASE)
+
+    private fun isBot(e: Throwable?): Boolean {
+        var t = e
+        while (t != null) {
+            if (t.javaClass.simpleName.contains("NotBot") || botText.containsMatchIn(t.message ?: "")) return true
+            t = t.cause
+        }
+        return false
+    }
+    fun botWait(id: String): Long = maxOf(botUntil, botIds[id] ?: 0L).takeIf { it > System.currentTimeMillis() } ?: 0L
+    fun retryNow(id: String) { botUntil = 0; synchronized(botHits) { botHits.clear() }; botIds.remove(id) }
+
+    /** StreamInfo with cache and bot pause – video and music both go through here. */
+    fun streamInfo(id: String): StreamInfo {
+        val now = System.currentTimeMillis()
+        infoCache[id]?.let { (t, i) -> if (now - t < 60 * 60 * 1000L) return i }
+        botWait(id).let { if (it > 0) throw BotBlocked(it) }
+        val i = try { StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$id") } catch (e: Exception) {
+            if (!isBot(e)) throw e
+            val until = now + BOT_PAUSE
+            botIds[id] = until
+            synchronized(botHits) { botHits.removeAll { now - it > 2 * 60 * 1000L }; botHits.add(now); if (botHits.size >= 2) botUntil = until }
+            throw BotBlocked(until)
+        }
+        botUntil = 0; synchronized(botHits) { botHits.clear() }; botIds.remove(id)
+        infoCache[id] = now to i
+        if (infoCache.size > 80) infoCache.keys.firstOrNull()?.let { infoCache.remove(it) }
+        return i
+    }
+
     // ── video ──
     suspend fun streams(id: String, maxHeight: Int = 1080): StreamData = withContext(Dispatchers.IO) {
-        val info = StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$id")
+        val info = streamInfo(id)
         val v = Video(
             id = id, title = info.name ?: "", thumbnail = best(info.thumbnails),
             uploaderName = info.uploaderName ?: "", uploaderUrl = channelId(info.uploaderUrl),
@@ -170,7 +210,7 @@ object Yt {
 
     /** Only the sound of a video – for the music player (background, lock screen). */
     fun audioUrlBlocking(id: String): String {
-        val info = StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$id")
+        val info = streamInfo(id)
         val audio = info.audioStreams.filter { it.isUrl && it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP }
             .sortedWith(compareByDescending<org.schabi.newpipe.extractor.stream.AudioStream> { it.format?.name == "M4A" }.thenByDescending { it.averageBitrate })
             .firstOrNull()
@@ -205,7 +245,7 @@ object Yt {
 
     /** Newest videos of all subscriptions (max. 6 channels at a time). */
     suspend fun feed(subs: List<Channel>): List<Video> = coroutineScope {
-        val gate = Semaphore(6)
+        val gate = Semaphore(3)
         subs.map { c ->
             async {
                 gate.withPermit {

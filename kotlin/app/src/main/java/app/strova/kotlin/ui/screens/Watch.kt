@@ -216,7 +216,9 @@ fun WatchScreen(id: String, startAt: Long?, activity: MainActivity, inPip: Boole
             }
         }
         if (d == null) {
-            if (error != null) item {
+            val bot = error as? Yt.BotBlocked
+            if (bot != null) item { BotNotice(bot.until, id) { error = null; attempt++ } }
+            else if (error != null) item {
                 EmptyState("🛰️", "Video konnte nicht geladen werden", error?.message?.take(200) ?: "") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GradButton(onClick = { attempt++ }) { Text("Erneut versuchen") }
@@ -326,4 +328,25 @@ private fun WatchInfo(d: StreamData, height: Int, onHeight: (Int) -> Unit, onPla
         confirmButton = { TextButton(onClick = { confirmHide = false; Store.hideChannel(Channel(v.uploaderUrl, v.uploaderName, v.uploaderAvatar)); nav.toast("Kanal ausgeblendet"); nav.back() }) { Text("Ausblenden") } },
         dismissButton = { TextButton(onClick = { confirmHide = false }) { Text("Abbrechen") } },
     )
+}
+
+/** YouTube is slowing this device down ("confirm you're not a bot"): wait, then try again by itself. */
+@Composable
+private fun BotNotice(until: Long, id: String, onRetry: () -> Unit) {
+    val ctx = LocalContext.current
+    var left by remember(until) { mutableStateOf(((until - System.currentTimeMillis()) / 1000).coerceAtLeast(0)) }
+    LaunchedEffect(until) {
+        while (true) {
+            left = ((until - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+            if (left == 0L) { Yt.retryNow(id); onRetry(); break }
+            delay(1000)
+        }
+    }
+    EmptyState("🐢", "YouTube bremst gerade",
+        "Von deinem Internetanschluss kamen kurz hintereinander viele Anfragen. YouTube lässt deshalb für ein paar Minuten keine Videos an Apps raus. Strova wartet und versucht es von selbst erneut – in ${fmt(left)}.") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GradButton(onClick = { Yt.retryNow(id); onRetry() }) { Text("Jetzt versuchen") }
+            OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id"))) }) { Text("Im Browser") }
+        }
+    }
 }

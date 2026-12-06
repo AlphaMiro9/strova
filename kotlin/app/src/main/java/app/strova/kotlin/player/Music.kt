@@ -57,6 +57,13 @@ object Music {
             c.addListener(object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) = sync()
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    // YouTube's bot check: skipping would only ask again – pause and say so
+                    val id = c.currentMediaItem?.mediaId
+                    if (id != null && app.strova.kotlin.data.Yt.botWait(id) > 0) {
+                        _error.value = "🐢 YouTube bremst gerade – in ein paar Minuten geht es wieder."
+                        c.pause()
+                        return
+                    }
                     _error.value = "Song konnte nicht geladen werden – nächster"
                     if (c.hasNextMediaItem()) { c.seekToNextMediaItem(); c.prepare(); c.play() }
                 }
