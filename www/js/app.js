@@ -238,6 +238,8 @@
       d = await Promise.race([Piped.streams(id), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung')), Piped.isNativeApp ? 20000 : 10000))]);
     } catch (err) {
       if (token !== routeToken) return;
+      // YouTube's bot check for this device: its player would only show "sign in" → Strova's own notice instead
+      if (err && err.bot && Piped.isNativeApp) { botNotice(id, token, err); return; }
       // Every source is blocked → play with YouTube's official embedded player instead.
       try {
         d = Object.assign(await Piped.oembed(id), knownVideo(id) || {});
@@ -414,6 +416,38 @@
   }
 
   /** Official YouTube embed in Strova's player frame (fallback when every source is blocked). */
+  /** YouTube is slowing this device down ("confirm you're not a bot"): wait, then try again by itself. */
+  function botNotice(id, token, err) {
+    const known = knownVideo(id);
+    const host = document.getElementById('playerHost');
+    const until = (err && err.retryAt) || (Date.now() + 3 * 60 * 1000);
+    host.innerHTML = `<div class="player bot-wait">
+      <div class="bot-wait-box">
+        <div class="bot-wait-emo">🐢</div>
+        <h2>YouTube bremst gerade</h2>
+        <p>Von deinem Internetanschluss kamen kurz hintereinander viele Anfragen. YouTube lässt deshalb für ein paar Minuten keine Videos an Apps raus. Strova wartet und versucht es dann von selbst noch einmal.</p>
+        <p class="bot-wait-count">Neuer Versuch in <b data-count>–</b></p>
+        <div class="bot-wait-btns">
+          <button class="btn primary" data-now>Jetzt erneut versuchen</button>
+          <a class="btn" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${encodeURIComponent(id)}">Im Browser öffnen</a>
+        </div>
+      </div>
+    </div>`;
+    document.getElementById('info').innerHTML = known ? `<h1 class="watch-title">${esc(known.title)}</h1><p class="sub">${esc(known.uploaderName || '')}</p>` : '';
+    document.getElementById('related').innerHTML = '';
+    const count = host.querySelector('[data-count]');
+    const again = () => { clearInterval(timer); if (token === routeToken) { if (window.StrovaLocal && StrovaLocal.retryNow) StrovaLocal.retryNow(id); route(); } };
+    const tick = () => {
+      if (token !== routeToken || !count.isConnected) { clearInterval(timer); return; }
+      const s = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      count.textContent = fmt(s);
+      if (!s) again();
+    };
+    const timer = setInterval(tick, 1000);
+    tick();
+    host.querySelector('[data-now]').addEventListener('click', again);
+  }
+
   function embedPlayer(host, id, start, onEnded) {
     const wrap = document.createElement('div');
     wrap.className = 'player embed-wrap';

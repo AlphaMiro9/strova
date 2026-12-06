@@ -234,8 +234,8 @@
     render();
     window.dispatchEvent(new Event('strova:music-play'));
     bar.classList.add('loading');
-    let s = null;
-    try { s = await Promise.race([audioUrl(t.id), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), Piped.isNativeApp ? 20000 : 10000))]); } catch (e) { s = null; }
+    let s = null, botHit = false;
+    try { s = await Promise.race([audioUrl(t.id), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), Piped.isNativeApp ? 20000 : 10000))]); } catch (e) { s = null; botHit = !!(e && e.bot); }
     if (loadingId !== t.id) return;
     if (s && (s.url || s.local)) {
       stopYT(); mode = 'audio';
@@ -267,6 +267,8 @@
       if (autoplay) await audio.play().catch(() => {});
       bar.classList.remove('loading');
     } else {
+      // YouTube's bot check for this device: its player would only show "sign in" → say so and wait
+      if (botHit && Piped.isNativeApp) { bar.classList.remove('loading'); window.toast && toast('🐢 YouTube bremst gerade – in ein paar Minuten geht es wieder. Strova fragt solange nicht nach.'); return; }
       // every server blocked → official YouTube player
       startYT(t);
     }

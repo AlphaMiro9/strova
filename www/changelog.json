@@ -6,7 +6,16 @@
       "**Discord-Status:** wird jetzt an alle laufenden Discord-Apps gesendet (z. B. Discord und Discord Canary mit zwei Konten) – vorher landete er manchmal beim falschen Konto",
       "In den Einstellungen steht jetzt, mit welchem Discord-Konto Strova verbunden ist"
     ],
-    "hotfixes": []
+    "hotfixes": [
+      {
+        "date": "2026-12-06",
+        "items": [
+          "**Weniger „Bist du ein Bot?“:** Strova fragt YouTube jetzt viel sparsamer an (höchstens 3 Anfragen gleichzeitig, Zwischenspeicher für Videos und Kanäle) – so blockt YouTube seltener",
+          "Blockt YouTube trotzdem, erscheint statt der YouTube-Anmeldung ein Strova-Hinweis: Strova wartet ein paar Minuten und versucht es dann von selbst erneut – oder du öffnest das Video im Browser",
+          "Auch bei Musik kommt in dem Fall ein kurzer Hinweis statt eines leeren YouTube-Players"
+        ]
+      }
+    ]
   },
   {
     "version": "1.6.0",

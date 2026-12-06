@@ -291,24 +291,28 @@
     async suggestions(q) { try { return await impl().suggestions(q); } catch (e) { return []; } },
     /** Stream data; if the chosen source is blocked by YouTube, the other source is tried too. */
     async streams(id) {
-      let d;
+      let d, botErr = null;
       // Apps: always FreeTube's way first (YouTube.js directly) → plays in Strova's own player, no YouTube embed.
       if (isNativeApp && window.StrovaLocal && impl() !== window.StrovaLocal) {
-        try { d = await window.StrovaLocal.streams(id); } catch (e) { d = null; }
+        try { d = await window.StrovaLocal.streams(id); } catch (e) { d = null; if (e && e.bot) botErr = e; }
         if (d) { blockedUntil = 0; d.related = (d.related || []).filter(visible); return d; }
       }
+      // YouTube's bot check for this device: the Piped/Invidious servers (other addresses) may still work –
+      // if not, the caller shows Strova's own notice instead of YouTube's "sign in" player.
+      const markBot = (err) => { if (botErr || (err && err.bot)) { const e = botErr || err; e.bot = true; throw e; } throw err; };
       if (Date.now() < blockedUntil) {
         // recently everything was blocked → one quick try, then let the caller use the embed
-        d = await impl().streams(id, true);
+        try { d = await impl().streams(id, true); } catch (err) { markBot(err); }
       } else {
         try { d = await impl().streams(id); }
         catch (err) {
+          if (err && err.bot) botErr = err;
           // the other source – in a browser only if it is Piped (public Invidious servers refuse browser access)
           // apps: Piped → Invidious → YouTube.js direct (FreeTube's way); browser: Invidious → Piped
           const b = backend();
           const others = isNativeApp ? [P, I, window.StrovaLocal].filter(x => x && x !== impl() && !(b === 'local' && x === window.StrovaLocal)) : (b === 'invidious' ? [P] : []);
-          for (const o of others) { try { d = await o.streams(id); break; } catch (e2) { /* next */ } }
-          if (!d) { blockedUntil = Date.now() + 4 * 60 * 1000; err.blocked = true; throw err; }
+          for (const o of others) { try { d = await o.streams(id); break; } catch (e2) { if (e2 && e2.bot) botErr = e2; } }
+          if (!d) { blockedUntil = Date.now() + 4 * 60 * 1000; err.blocked = true; markBot(err); }
         }
       }
       blockedUntil = 0;

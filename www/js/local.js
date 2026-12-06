@@ -6,6 +6,60 @@
   let ytPromise = null;
   const STREAM_CLIENTS = ['ANDROID_VR', 'IOS'];
 
+  // ───────── Going easy on YouTube ─────────
+  // Too many requests in a short time and YouTube answers every app client with "confirm you're not a bot"
+  // for a while. So: few requests at once, short gaps, cached results – and a pause as soon as it happens.
+  // The check often hits single videos first: that video waits; two hits within 2 minutes → everything waits.
+  const BOT_PAUSE = 3 * 60 * 1000;
+  let botUntil = 0, botHits = [];
+  const botIds = new Map(); // video id → paused until
+  const isBotMsg = (s) => /bot|anmelden|sign in|confirm you/i.test(String(s || ''));
+  function botError(until) {
+    const e = new Error('YouTube bremst gerade (zu viele Anfragen) – Strova wartet kurz und versucht es dann erneut.');
+    e.bot = true; e.retryAt = until; return e;
+  }
+  function botHit(id) {
+    const now = Date.now();
+    botIds.set(id, now + BOT_PAUSE);
+    botHits = botHits.filter(t => now - t < 2 * 60 * 1000).concat(now);
+    if (botHits.length >= 2) botUntil = now + BOT_PAUSE;
+    return botError(now + BOT_PAUSE);
+  }
+  function botWait(id) {
+    const until = Math.max(botUntil, botIds.get(id) || 0);
+    return until > Date.now() ? until : 0;
+  }
+  /** at most 3 YouTube requests at the same time, at least 120 ms apart */
+  const gate = { running: 0, last: 0, queue: [] };
+  function pump() {
+    while (gate.running < 3 && gate.queue.length) {
+      const wait = Math.max(0, gate.last + 120 - Date.now());
+      if (wait) { setTimeout(pump, wait); return; }
+      gate.last = Date.now(); gate.running++;
+      const job = gate.queue.shift();
+      // a hanging request frees its slot after 25 s (it may still finish in the background)
+      Promise.race([job.fn(), new Promise((_, no) => setTimeout(() => no(new Error("Zeitüberschreitung")), 25000))])
+        .then(job.ok, job.fail).finally(() => { gate.running--; pump(); });
+    }
+  }
+  const throttled = (fn) => new Promise((ok, fail) => { gate.queue.push({ fn, ok, fail }); pump(); });
+  /** small time-limited cache + merging of identical requests that are still running */
+  function cached(map, ttl, max) {
+    const running = new Map();
+    return (key, fn) => {
+      const hit = map.get(key);
+      if (hit && Date.now() - hit.t < ttl) return Promise.resolve(hit.v);
+      if (running.has(key)) return running.get(key);
+      const p = fn().then((v) => { map.set(key, { v, t: Date.now() }); if (map.size > max) map.delete(map.keys().next().value); return v; })
+        .finally(() => running.delete(key));
+      running.set(key, p);
+      return p;
+    };
+  }
+  const streamCache = cached(new Map(), 60 * 60 * 1000, 80);   // stream links stay valid for hours
+  const channelCache = cached(new Map(), 15 * 60 * 1000, 120);
+  let goodClient = STREAM_CLIENTS[0];
+
   const text = (t) => (t == null ? '' : typeof t === 'string' ? t : (t.text != null ? String(t.text) : String(t.toString ? t.toString() : '')));
   const bestThumb = (arr) => {
     if (!arr || !arr.length) return '';
@@ -108,18 +162,28 @@
         const r = await L.search('neu heute', 'videos');
         return r.items;
       },
-      async streams(id) {
+      streams(id) { return streamCache(id, () => L._streams(id)); },
+      async _streams(id) {
+        const wait = botWait(id);
+        if (wait) throw botError(wait); // paused – asking again now would only extend the block
         const tube = await yt();
         let info = null, lastErr = null;
-        for (const client of STREAM_CLIENTS) {
+        // the client that worked last time first
+        for (const client of [goodClient, ...STREAM_CLIENTS.filter(c => c !== goodClient)]) {
           try {
             const i = await tube.getBasicInfo(id, { client });
             const st = i.playability_status && i.playability_status.status;
-            if (st && st !== 'OK') { lastErr = new Error((i.playability_status.reason) || st); continue; }
-            if (i.streaming_data && ((i.streaming_data.formats || []).length || (i.streaming_data.adaptive_formats || []).length || i.streaming_data.hls_manifest_url)) { info = i; break; }
-          } catch (e) { lastErr = e; }
+            const reason = i.playability_status && i.playability_status.reason;
+            if (st && st !== 'OK') {
+              // the bot check applies to every client – stop right here instead of asking again
+              if (isBotMsg(reason)) throw botHit(id);
+              lastErr = new Error(reason || st); continue;
+            }
+            if (i.streaming_data && ((i.streaming_data.formats || []).length || (i.streaming_data.adaptive_formats || []).length || i.streaming_data.hls_manifest_url)) { info = i; goodClient = client; break; }
+          } catch (e) { if (e.bot) throw e; lastErr = e; }
         }
         if (!info) throw lastErr || new Error('Keine Streams');
+        botUntil = 0; botHits = []; botIds.delete(id);
         const b = info.basic_info || {}, sd = info.streaming_data;
         const fmt = (f) => ({ url: f.url, mimeType: (f.mime_type || '').split(';')[0], codec: ((/codecs="([^"]+)"/.exec(f.mime_type || '') || [])[1] || ''), quality: f.quality_label || '', bitrate: f.bitrate || 0, width: f.width, height: f.height,
           // byte ranges of the MP4 header and segment index – the player streams the file in pieces (YouTube only serves bounded ranges)
@@ -137,7 +201,8 @@
           chapters: [], related: [], source: 'local',
         };
       },
-      async channel(id, nextpage) {
+      channel(id, nextpage) { return channelCache(id + "|" + (nextpage || ""), () => L._channel(id, nextpage)); },
+      async _channel(id, nextpage) {
         const tube = await yt();
         const ch = await tube.getChannel(id);
         const meta = ch.metadata || {};
@@ -156,9 +221,14 @@
         };
       },
       async feed(ids) {
+        // channels one after another in small groups (the gate spaces the requests) – not 30 at once
         const lists = await Promise.all(ids.slice(0, 30).map(id => L.channel(id).then(c => c.videos.slice(0, 10)).catch(() => [])));
         return lists.flat();
       },
+      /** ms until Strova asks YouTube for streams again (0 = not paused) */
+      botPause(id) { return id ? Math.max(0, botWait(id) - Date.now()) : Math.max(0, botUntil - Date.now()); },
+      /** the user asked to try again now */
+      retryNow(id) { botUntil = 0; botHits = []; if (id) botIds.delete(id); else botIds.clear(); },
     };
     return L;
   }
@@ -166,6 +236,11 @@
   // ───────── Browser / app wiring ─────────
   /** fetch for YouTube.js that goes through the native HTTP client of the app (no CORS). */
   function nativeFetch() {
+    const raw = rawFetch();
+    // every request to YouTube's API goes through the gate (images and video data are not affected)
+    return (input, init) => throttled(() => raw(input, init));
+  }
+  function rawFetch() {
     const tauriFetch = root.__TAURI__ && root.__TAURI__.http && root.__TAURI__.http.fetch;
     if (!tauriFetch) return root.fetch.bind(root); // Android: CapacitorHttp patches window.fetch natively
     return async (input, init = {}) => {
