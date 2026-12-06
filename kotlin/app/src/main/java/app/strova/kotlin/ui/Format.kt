@@ -39,3 +39,7 @@ fun germanDate(s: String): String {
         "day" to ("Tag" to "Tagen"), "week" to ("Woche" to "Wochen"), "month" to ("Monat" to "Monaten"), "year" to ("Jahr" to "Jahren"))[m.groupValues[2]]!!
     return s.replace(m.value, "vor $n ${if (n == 1) map.first else map.second}")
 }
+
+/** Android 8 lacks newer emojis (shown as boxes) – show older look-alikes there; stored values stay unchanged. */
+fun em(s: String): String = if (android.os.Build.VERSION.SDK_INT >= 28) s
+    else s.replace("🥹", "😢").replace("🤍", "♡").replace("🫶", "❤️").replace("🫠", "😵")

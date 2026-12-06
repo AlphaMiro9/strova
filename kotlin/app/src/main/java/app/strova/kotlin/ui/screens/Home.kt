@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.strova.kotlin.ui.em
 import app.strova.kotlin.ui.videoGrid
 import app.strova.kotlin.ui.GradButton
 import app.strova.kotlin.ui.StrovaChip
@@ -134,7 +135,7 @@ fun HomeScreen() {
         }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(MOODS) { m -> StrovaChip("${m.emo} ${m.name}", false) { nav.go("mood/" + m.key) } }
+                items(MOODS) { m -> StrovaChip("${em(m.emo)} ${m.name}", false) { nav.go("mood/" + m.key) } }
             }
         }
         if (cont.isNotEmpty()) {
@@ -170,7 +171,7 @@ fun MoodsScreen() {
         }
         items(MOODS) { m ->
             Column(Modifier.clip(RoundedCornerShape(20.dp)).background(m.bg).clickable { nav.go("mood/" + m.key) }.padding(18.dp).height(110.dp)) {
-                Text(m.emo, fontSize = 38.sp)
+                Text(em(m.emo), fontSize = 38.sp)
                 Spacer(Modifier.weight(1f))
                 Text(m.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
                 Text(m.hint, color = Color.White.copy(alpha = .85f), fontSize = 13.sp)
@@ -183,7 +184,7 @@ fun MoodsScreen() {
                 else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 4.dp)) {
                     REACTIONS.forEach { (e, _) ->
                         val n = reactions.values.count { it.emoji == e }
-                        if (n > 0) StrovaChip("$e $n", false) { nav.go("library/reactions") }
+                        if (n > 0) StrovaChip("${em(e)} $n", false) { nav.go("library/reactions") }
                     }
                 }
             }
@@ -199,7 +200,7 @@ fun MoodScreen(key: String) {
     LazyColumn {
         item {
             Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(m.bg).padding(22.dp)) {
-                Text(m.emo, fontSize = 64.sp)
+                Text(em(m.emo), fontSize = 64.sp)
                 Text(m.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp)
                 Text(m.hint, color = Color.White.copy(alpha = .85f))
             }

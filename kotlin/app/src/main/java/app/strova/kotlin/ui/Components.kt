@@ -58,7 +58,7 @@ fun Thumb(v: Video, modifier: Modifier = Modifier) {
         AsyncImage(model = v.thumbnail.ifEmpty { "https://i.ytimg.com/vi/${v.id}/hqdefault.jpg" }, contentDescription = null,
             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         reactions[v.id]?.emoji?.let {
-            Text(it, fontSize = 18.sp, modifier = Modifier.align(Alignment.TopStart).padding(8.dp))
+            Text(em(it), fontSize = 18.sp, modifier = Modifier.align(Alignment.TopStart).padding(8.dp))
         }
         val badge = if (v.live) "LIVE" else if (v.duration > 0) fmt(v.duration) else null
         if (badge != null) Text(badge, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,

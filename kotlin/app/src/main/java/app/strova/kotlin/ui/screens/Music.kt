@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import app.strova.kotlin.ui.em
 import app.strova.kotlin.ui.GradButton
 import app.strova.kotlin.ui.StrovaChip
 import app.strova.kotlin.data.Store
@@ -171,7 +172,7 @@ private fun Discover() {
                 rows[r].forEach { i ->
                     val g = GENRES[i]
                     Column(Modifier.weight(1f).height(96.dp).clip(RoundedCornerShape(18.dp)).background(g.bg).clickable { nav.go("music/genre/$i") }.padding(14.dp)) {
-                        Text(g.emo, fontSize = 28.sp)
+                        Text(em(g.emo), fontSize = 28.sp)
                         Spacer(Modifier.weight(1f))
                         Text(g.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                     }
@@ -199,7 +200,7 @@ private fun GenrePage(i: Int, autoplay: Boolean = false) {
     LazyColumn {
         item {
             Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(g.bg).padding(20.dp)) {
-                Text(g.emo, fontSize = 48.sp)
+                Text(em(g.emo), fontSize = 48.sp)
                 Text(g.name, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp)
                 if (list.items.isNotEmpty()) Text("${list.items.size} ${if (mixes) "Mixes" else "Songs"}", color = Color.White.copy(alpha = .85f))
                 Spacer(Modifier.height(12.dp))

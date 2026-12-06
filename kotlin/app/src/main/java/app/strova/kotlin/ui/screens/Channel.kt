@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import app.strova.kotlin.ui.em
 import app.strova.kotlin.ui.videoGrid
 import app.strova.kotlin.ui.GradButton
 import app.strova.kotlin.ui.StrovaChip
@@ -167,12 +168,12 @@ fun LibraryScreen(tab: String) {
                     videoGrid(history, { nav.video(it.id) }, nav::channel)
                 }
             }
-            "likes" -> if (likes.isEmpty()) item { EmptyState("🤍", "Noch nichts geliked", "Tippe unter einem Video auf „Gefällt mir“.") } else videoGrid(likes, { nav.video(it.id) }, nav::channel)
+            "likes" -> if (likes.isEmpty()) item { EmptyState(em("🤍"), "Noch nichts geliked", "Tippe unter einem Video auf „Gefällt mir“.") } else videoGrid(likes, { nav.video(it.id) }, nav::channel)
             "saved" -> if (saved.isEmpty()) item { EmptyState("🔖", "Nichts gespeichert", "Tippe unter einem Video auf „Später“.") } else videoGrid(saved, { nav.video(it.id) }, nav::channel)
             "reactions" -> {
                 val all = reactions.values.sortedByDescending { it.at }
                 item {
-                    app.strova.kotlin.ui.ChipRow(listOf("" to "Alle · ${all.size}") + REACTIONS.map { (e, n) -> e to "$e $n · ${all.count { it.emoji == e }}" }, filter ?: "") { filter = it.ifEmpty { null } }
+                    app.strova.kotlin.ui.ChipRow(listOf("" to "Alle · ${all.size}") + REACTIONS.map { (e, n) -> e to "${em(e)} $n · ${all.count { it.emoji == e }}" }, filter ?: "") { filter = it.ifEmpty { null } }
                 }
                 val list = if (filter == null) all else all.filter { it.emoji == filter }
                 if (list.isEmpty()) item { EmptyState("💫", "Keine Reaktionen", "Reagiere unter Videos mit einem Emoji.") } else videoGrid(list, { nav.video(it.id) }, nav::channel)

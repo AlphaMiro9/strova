@@ -58,6 +58,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import app.strova.kotlin.ui.em
 import app.strova.kotlin.ui.GradButton
 import app.strova.kotlin.ui.StrovaChip
 import app.strova.kotlin.MainActivity
@@ -283,14 +284,14 @@ private fun WatchInfo(d: StreamData, height: Int, onHeight: (Int) -> Unit, onPla
                 Box(
                     Modifier.clip(RoundedCornerShape(14.dp))
                         .background(if (reaction == e) MaterialTheme.colorScheme.primary.copy(alpha = .25f) else MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { val r = Store.setReaction(v, e); if (r != null) nav.toast("$r $name") }
+                        .clickable { val r = Store.setReaction(v, e); if (r != null) nav.toast("${em(r)} $name") }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) { Text(e, fontSize = 22.sp) }
+                ) { Text(em(e), fontSize = 22.sp) }
             }
         }
 
         LazyRow(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { FilledTonalButton(onClick = { val on = Store.toggleLike(v); nav.toast(if (on) "❤️ Gefällt dir – unter Sammlung → Gefällt mir" else "Like entfernt") }) { Text(if (liked) "❤️ Gefällt mir" else "🤍 Gefällt mir") } }
+            item { FilledTonalButton(onClick = { val on = Store.toggleLike(v); nav.toast(if (on) "❤️ Gefällt dir – unter Sammlung → Gefällt mir" else "Like entfernt") }) { Text(if (liked) "❤️ Gefällt mir" else em("🤍 Gefällt mir")) } }
             item { FilledTonalButton(onClick = { val on = Store.toggleSaved(v); nav.toast(if (on) "Für später gespeichert" else "Aus „Später“ entfernt") }) { Text(if (isSaved) "🔖 Gespeichert" else "🔖 Später") } }
             item { FilledTonalButton(onClick = onPlayAsMusic) { Text("🎧 Nur Ton") } }
             item {
