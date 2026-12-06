@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -195,4 +196,20 @@ fun ChipRow(items: List<Pair<String, String>>, selected: String?, onPick: (Strin
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, style = MaterialTheme.typography.titleLarge, modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 6.dp))
+}
+
+/** Columns for video lists: 1 on phones, more side by side on tablets / landscape (set by StrovaRoot). */
+object GridLayout { var cols by androidx.compose.runtime.mutableIntStateOf(1) }
+
+/** Video cards – as a grid on wide screens, like the web app. */
+fun LazyListScope.videoGrid(videos: List<Video>, onOpen: (Video) -> Unit, onChannel: (String) -> Unit) {
+    val cols = GridLayout.cols
+    if (cols <= 1) { items(videos.size) { i -> VideoCard(videos[i], onOpen, onChannel) }; return }
+    val rows = videos.chunked(cols)
+    items(rows.size) { r ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            rows[r].forEach { v -> Box(Modifier.weight(1f)) { VideoCard(v, onOpen, onChannel) } }
+            repeat(cols - rows[r].size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
 }

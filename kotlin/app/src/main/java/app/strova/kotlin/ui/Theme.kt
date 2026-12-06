@@ -131,14 +131,15 @@ fun GradButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp),
+    onGradient: Boolean = false, // on a gradient card: white pill with violet text
     content: @Composable RowScope.() -> Unit,
 ) {
     Row(
-        modifier.heightIn(min = 42.dp).clip(CircleShape).background(StrovaGradient).alpha(if (enabled) 1f else .5f)
+        modifier.heightIn(min = 42.dp).clip(CircleShape).then(if (onGradient) Modifier.background(Color.White) else Modifier.background(StrovaGradient)).alpha(if (enabled) 1f else .5f)
             .clickable(enabled = enabled, onClick = onClick).padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        CompositionLocalProvider(LocalContentColor provides Color.White) {
+        CompositionLocalProvider(LocalContentColor provides if (onGradient) Color(0xFF5B21B6) else Color.White) {
             androidx.compose.material3.ProvideTextStyle(TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp)) { content() }
         }
     }

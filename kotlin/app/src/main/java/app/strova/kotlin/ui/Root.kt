@@ -136,9 +136,11 @@ fun StrovaRoot(activity: MainActivity) {
 
     CompositionLocalProvider(LocalNav provides nav) {
         val watching = route.startsWith("watch")
+        GridLayout.cols = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 340).coerceIn(1, 4)
         Scaffold(
             modifier = Modifier.background(MaterialTheme.colorScheme.background).strovaGlow(LocalDark.current),
             containerColor = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onBackground,
             snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 if (!inPip && !fullscreen && !watching) {

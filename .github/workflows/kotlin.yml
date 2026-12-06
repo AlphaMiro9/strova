@@ -80,7 +80,7 @@ jobs:
             mkdir -p shots
             adb shell cmd uimode night ${{ matrix.night }} || true
             adb install -r Strova-kotlin.apk
-            adb logcat -c
+            adb logcat -c || true
             adb shell pm grant app.strova.kotlin android.permission.POST_NOTIFICATIONS || true
             adb shell am start -n app.strova.kotlin/.MainActivity
             sleep 35

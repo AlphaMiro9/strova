@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import app.strova.kotlin.ui.videoGrid
 import app.strova.kotlin.ui.GradButton
 import app.strova.kotlin.ui.StrovaChip
 import app.strova.kotlin.data.Channel
@@ -96,8 +97,8 @@ fun ChannelScreen(id: String) {
             Spacer(Modifier.height(8.dp))
         }
         if (h.videos.isEmpty()) item { EmptyState("📭", "Keine Videos", "Dieser Kanal hat (noch) keine Videos.") }
-        items(h.videos) { v -> VideoCard(v, { nav.video(it.id) }, {}) }
-        items(more.items) { v -> VideoCard(v, { nav.video(it.id) }, {}) }
+        videoGrid(h.videos, { nav.video(it.id) }, {})
+        videoGrid(more.items, { nav.video(it.id) }, {})
         if (h.next != null && !more.done) item { MoreLoader(more.loading) { more.more() } }
     }
 }
@@ -131,7 +132,7 @@ fun FeedScreen() {
             feed.items.isEmpty() && feed.loading -> skeletons()
             feed.items.isEmpty() && feed.error != null -> item { ErrorState(feed.error) { feed.refresh() } }
             feed.items.isEmpty() -> item { EmptyState("🌱", "Noch nichts Neues", "Deine Kanäle haben keine neuen Videos.") }
-            else -> items(feed.items) { v -> VideoCard(v, { nav.video(it.id) }, nav::channel) }
+            else -> videoGrid(feed.items, { nav.video(it.id) }, nav::channel)
         }
     }
 }
@@ -163,18 +164,18 @@ fun LibraryScreen(tab: String) {
                             OutlinedButton(onClick = { confirm = true }) { Text("Verlauf löschen") }
                         }
                     }
-                    items(history) { v -> VideoCard(v, { nav.video(it.id) }, nav::channel) }
+                    videoGrid(history, { nav.video(it.id) }, nav::channel)
                 }
             }
-            "likes" -> if (likes.isEmpty()) item { EmptyState("🤍", "Noch nichts geliked", "Tippe unter einem Video auf „Gefällt mir“.") } else items(likes) { v -> VideoCard(v, { nav.video(it.id) }, nav::channel) }
-            "saved" -> if (saved.isEmpty()) item { EmptyState("🔖", "Nichts gespeichert", "Tippe unter einem Video auf „Später“.") } else items(saved) { v -> VideoCard(v, { nav.video(it.id) }, nav::channel) }
+            "likes" -> if (likes.isEmpty()) item { EmptyState("🤍", "Noch nichts geliked", "Tippe unter einem Video auf „Gefällt mir“.") } else videoGrid(likes, { nav.video(it.id) }, nav::channel)
+            "saved" -> if (saved.isEmpty()) item { EmptyState("🔖", "Nichts gespeichert", "Tippe unter einem Video auf „Später“.") } else videoGrid(saved, { nav.video(it.id) }, nav::channel)
             "reactions" -> {
                 val all = reactions.values.sortedByDescending { it.at }
                 item {
                     app.strova.kotlin.ui.ChipRow(listOf("" to "Alle · ${all.size}") + REACTIONS.map { (e, n) -> e to "$e $n · ${all.count { it.emoji == e }}" }, filter ?: "") { filter = it.ifEmpty { null } }
                 }
                 val list = if (filter == null) all else all.filter { it.emoji == filter }
-                if (list.isEmpty()) item { EmptyState("💫", "Keine Reaktionen", "Reagiere unter Videos mit einem Emoji.") } else items(list) { v -> VideoCard(v, { nav.video(it.id) }, nav::channel) }
+                if (list.isEmpty()) item { EmptyState("💫", "Keine Reaktionen", "Reagiere unter Videos mit einem Emoji.") } else videoGrid(list, { nav.video(it.id) }, nav::channel)
             }
             "subs" -> if (subs.isEmpty()) item { EmptyState("📺", "Keine Abos", "Abonnierte Kanäle erscheinen hier.") }
                 else items(subs) { c -> app.strova.kotlin.ui.ChannelRow(Channel(c.id, c.name, c.avatar), nav::channel) }

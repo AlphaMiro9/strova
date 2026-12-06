@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.strova.kotlin.ui.videoGrid
 import app.strova.kotlin.ui.GradButton
 import app.strova.kotlin.ui.StrovaChip
 import app.strova.kotlin.data.Item
@@ -150,7 +151,7 @@ fun HomeScreen() {
         when {
             trends.items.isEmpty() && trends.loading -> skeletons()
             trends.items.isEmpty() && trends.error != null -> item { ErrorState(trends.error) { trends.refresh() } }
-            else -> items(trends.items) { v -> VideoCard(v, { nav.video(it.id) }, nav::channel) }
+            else -> videoGrid(trends.items, { nav.video(it.id) }, nav::channel)
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
@@ -214,7 +215,7 @@ fun androidx.compose.foundation.lazy.LazyListScope.videoList(list: Paged<Video>,
         list.items.isEmpty() && list.error != null -> item { ErrorState(list.error) { list.refresh() } }
         list.items.isEmpty() && list.done -> item { EmptyState("🔍", "Nichts gefunden", "Versuche einen anderen Suchbegriff.") }
         else -> {
-            items(list.items) { v -> VideoCard(v, { open(it.id, null) }, channel) }
+            videoGrid(list.items, { open(it.id, null) }, channel)
             if (!list.done) item { MoreLoader(list.loading) { list.more() } }
         }
     }
