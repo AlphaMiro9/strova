@@ -9,3 +9,7 @@ src-tauri/gen/
 
 # lokale Werkzeug-Einstellungen
 .claude/
+/kotlin/build/
+/kotlin/app/build/
+/kotlin/.gradle/
+/kotlin/local.properties
