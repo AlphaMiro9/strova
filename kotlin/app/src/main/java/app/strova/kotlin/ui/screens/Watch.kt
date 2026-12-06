@@ -127,8 +127,18 @@ fun WatchScreen(id: String, startAt: Long?, activity: MainActivity, inPip: Boole
                     if (settings.autoplayNext && next != null) { nav.toast("Als Nächstes: " + next.title); nav.nav.navigate("watch/" + next.id) { popUpTo("watch/{id}?t={t}") { inclusive = true } } }
                 }
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { activity.pipAllowed = isPlaying }
-            override fun onPlayerError(e: PlaybackException) { playError = "Wiedergabe fehlgeschlagen (${e.errorCodeName})" }
+            var retries = 0
+            override fun onPlayerError(e: PlaybackException) {
+                // network hiccups: try again by itself (up to 2×) before showing an error
+                if (e.errorCode in 2000..2999 && retries < 2) {
+                    retries++
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ player.prepare(); player.playWhenReady = true }, 1500L * retries)
+                    return
+                }
+                playError = if (e.errorCode in 2000..2999) "Keine Verbindung zum Video-Server – prüfe dein Internet."
+                    else "Wiedergabe fehlgeschlagen (${e.errorCodeName})"
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { activity.pipAllowed = isPlaying; if (isPlaying) retries = 0 }
         }
         player.addListener(l)
         onDispose {
