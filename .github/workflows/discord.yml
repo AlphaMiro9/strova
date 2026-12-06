@@ -1,0 +1,40 @@
+name: Discord-Bot
+
+# Posts automatically into the Strova Discord server (scripts/discord-bot.mjs):
+# new versions + hotfixes (#updates), big versions (#ankündigungen), mix of the day,
+# weekly playlist and question of the week. Needs the secret DISCORD_BOT_TOKEN.
+on:
+  schedule:
+    - cron: '23 * * * *' # hourly – the script itself decides what is due
+  workflow_run:
+    workflows: ['Build & Release', 'Website & Web-App (GitHub Pages)']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: 'Probelauf (nichts senden)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-bot
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev --ignore-scripts
+      - name: Post
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/discord-bot.mjs ${{ inputs.dry && '--dry' || '' }}
