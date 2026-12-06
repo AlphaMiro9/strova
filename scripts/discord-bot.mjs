@@ -20,7 +20,25 @@ const REPO = 'AlphaMiro9/strova';
 const SITE = 'https://strova.js.org';
 const APP = SITE + '/app/';
 const COLOR = 0x8b5cf6;
-const TOKEN = process.env.DISCORD_BOT_TOKEN || '';
+// tolerate copy & paste leftovers: spaces, quotes, a leading "Bot "
+const TOKEN = (process.env.DISCORD_BOT_TOKEN || '').trim().replace(/^["']|["']$/g, '').replace(/^Bot\s+/i, '').trim();
+const APP_ID = '1579158010264158409';
+
+// Explains a rejected token without printing it.
+function tokenHint() {
+  const parts = TOKEN.split('.');
+  let owner = '';
+  try { owner = Buffer.from(parts[0], 'base64').toString('utf8'); } catch (e) {}
+  const facts = `Länge ${TOKEN.length}, ${parts.length} Teil(e)`;
+  if (parts.length !== 3) {
+    if (/^\d{17,20}$/.test(TOKEN)) return `${facts} – das ist eine ID (Application ID?), kein Token. Gebraucht wird Bot → „Token zurücksetzen“ → Kopieren.`;
+    if (/^[a-f0-9]{64}$/i.test(TOKEN)) return `${facts} – das ist der Public Key, kein Token.`;
+    if (TOKEN.length === 32) return `${facts} – das sieht nach dem Client Secret (OAuth2) aus, nicht nach dem Bot-Token.`;
+    return `${facts} – ein Bot-Token hat 3 durch Punkte getrennte Teile.`;
+  }
+  if (/^\d{17,20}$/.test(owner)) return owner === APP_ID ? `${facts}, gehört zur Strova-App – aber Discord kennt es nicht mehr (danach noch einmal zurückgesetzt?).` : `${facts}, gehört zu einer ANDEREN App (${owner}).`;
+  return `${facts}, Format unbekannt.`;
+}
 const DRY = process.argv.includes('--dry') || !TOKEN;
 const FORCE = process.argv.includes('--force'); // ignore the time of day (tests)
 
@@ -52,6 +70,7 @@ async function api(method, path, body) {
       body: body ? JSON.stringify(body) : undefined,
     });
     if (r.status === 429) { const wait = ((await r.json()).retry_after || 1) * 1000 + 200; await new Promise(res => setTimeout(res, wait)); continue; }
+    if (r.status === 401) throw new Error(`Discord lehnt das Token ab (401). ${tokenHint()}`);
     if (!r.ok) throw new Error(`Discord ${method} ${path}: ${r.status} ${await r.text()}`);
     return r.status === 204 ? null : r.json();
   }
