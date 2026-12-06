@@ -202,8 +202,8 @@ private fun GenrePage(i: Int, autoplay: Boolean = false) {
                 if (list.items.isNotEmpty()) Text("${list.items.size} ${if (mixes) "Mixes" else "Songs"}", color = Color.White.copy(alpha = .85f))
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { if (list.items.isNotEmpty()) Music.play(list.items) }, enabled = list.items.isNotEmpty()) { Text("▶ Alle abspielen") }
-                    OutlinedButton(onClick = { if (list.items.isNotEmpty()) Music.play(list.items.shuffled()) }, enabled = list.items.isNotEmpty()) { Text("🔀 Zufall", color = Color.White, maxLines = 1, softWrap = false) }
+                    Button(onClick = { if (list.items.isNotEmpty()) Music.play(list.items) }, enabled = list.items.isNotEmpty(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)) { Text("▶ Alle abspielen", maxLines = 1) }
+                    OutlinedButton(onClick = { if (list.items.isNotEmpty()) Music.play(list.items.shuffled()) }, enabled = list.items.isNotEmpty(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)) { Text("🔀 Zufall", color = Color.White, maxLines = 1, softWrap = false) }
                 }
             }
             SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {

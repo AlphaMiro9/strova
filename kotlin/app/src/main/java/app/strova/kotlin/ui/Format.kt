@@ -32,6 +32,7 @@ fun ago(ms: Long): String {
 
 /** YouTube's "3 days ago" → "vor 3 Tagen" (the extractor already asks for German, this is the safety net). */
 fun germanDate(s: String): String {
+    Regex("^(\\d{4})-(\\d{2})-(\\d{2})").fin\d(s)?.let { \d -> return "${\d.groupValues[3]}.${\d.groupValues[2]}.${\d.groupValues[1]}" }
     val m = Regex("(\\d+) (second|minute|hour|day|week|month|year)s? ago").find(s) ?: return s.replace("Streamed ", "Gestreamt ")
     val n = m.groupValues[1].toInt()
     val map = mapOf("second" to ("Sekunde" to "Sekunden"), "minute" to ("Minute" to "Minuten"), "hour" to ("Stunde" to "Stunden"),
