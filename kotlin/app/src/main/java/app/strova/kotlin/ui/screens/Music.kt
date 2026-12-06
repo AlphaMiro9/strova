@@ -203,12 +203,12 @@ private fun GenrePage(i: Int, autoplay: Boolean = false) {
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { if (list.items.isNotEmpty()) Music.play(list.items) }, enabled = list.items.isNotEmpty()) { Text("▶ Alle abspielen") }
-                    OutlinedButton(onClick = { if (list.items.isNotEmpty()) Music.play(list.items.shuffled()) }, enabled = list.items.isNotEmpty()) { Text("🔀 Zufall", color = Color.White) }
+                    OutlinedButton(onClick = { if (list.items.isNotEmpty()) Music.play(list.items.shuffled()) }, enabled = list.items.isNotEmpty()) { Text("🔀 Zufall", color = Color.White, maxLines = 1, softWrap = false) }
                 }
             }
             SingleChoiceSegmentedButtonRow(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
-                SegmentedButton(!mixes, { mixes = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("🎵 Songs") }
-                SegmentedButton(mixes, { mixes = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("⏱ Lange Mixes (1–10 h)") }
+                SegmentedButton(!mixes, { mixes = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("🎵 Songs", maxLines = 1) }
+                SegmentedButton(mixes, { mixes = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("⏱ Mixes 1–10 h", maxLines = 1) }
             }
             Spacer(Modifier.height(8.dp))
         }

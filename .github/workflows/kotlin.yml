@@ -76,10 +76,10 @@ jobs:
             adb shell am start -n app.strova.kotlin/.MainActivity
             sleep 35
             adb exec-out screencap -p > shots/1-start.png
-            adb shell am start -a android.intent.action.VIEW -d "https://www.youtube.com/watch?v=jfKfPfyJRdk" app.strova.kotlin
+            adb shell am start -a android.intent.action.VIEW -d "https://www.youtube.com/watch?v=dQw4w9WgXcQ" -p app.strova.kotlin
             sleep 40
             adb exec-out screencap -p > shots/2-video.png
-            adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "lofi hip hop" app.strova.kotlin
+            adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "lofi hip hop" -p app.strova.kotlin
             sleep 25
             adb exec-out screencap -p > shots/3-suche.png
             adb shell am start -n app.strova.kotlin/.MainActivity --es route music/genre/0-play

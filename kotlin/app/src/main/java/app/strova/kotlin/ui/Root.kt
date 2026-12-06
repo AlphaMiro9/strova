@@ -171,7 +171,7 @@ fun StrovaRoot(activity: MainActivity) {
                                     }
                                 },
                                 icon = { Icon(tabIcon(r), label) },
-                                label = { Text(label, fontSize = 11.sp) },
+                                label = { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible) },
                             )
                         }
                     }
@@ -210,7 +210,7 @@ fun StrovaRoot(activity: MainActivity) {
     }
 }
 
-private val TABS = listOf("home" to "Start", "music" to "Musik", "moods" to "Stimmungen", "feed" to "Abos", "library/{tab}" to "Sammlung")
+private val TABS = listOf("home" to "Start", "music" to "Musik", "moods" to "Stimmung", "feed" to "Abos", "library/{tab}" to "Sammlung")
 private fun tabIcon(r: String) = when (r) {
     "home" -> Icons.Filled.Home
     "music" -> Icons.Filled.MusicNote
