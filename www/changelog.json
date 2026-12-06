@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.6.1",
+    "date": "2026-12-06",
+    "items": [
+      "**Discord-Status:** wird jetzt an alle laufenden Discord-Apps gesendet (z. B. Discord und Discord Canary mit zwei Konten) – vorher landete er manchmal beim falschen Konto",
+      "In den Einstellungen steht jetzt, mit welchem Discord-Konto Strova verbunden ist"
+    ],
+    "hotfixes": []
+  },
+  {
     "version": "1.6.0",
     "date": "2026-12-06",
     "items": [
