@@ -128,7 +128,7 @@ fun MusicScreen(tab: String, arg: String? = null) {
         }
         when (tab) {
             "" -> Discover()
-            "genre" -> GenrePage(arg?.toIntOrNull() ?: 0)
+            "genre" -> GenrePage(arg?.substringBefore('-')?.toIntOrNull() ?: 0, arg?.endsWith("-play") == true)
             "liked" -> { val liked by Store.liked.collectAsState(); TrackPage("Lieblingssongs", liked, "Noch keine Lieblingssongs", "Tippe bei einem Song auf das Herz.") }
             "recent" -> { val recent by Store.recent.collectAsState(); TrackPage("Zuletzt gehört", recent, "Noch nichts gehört", "Songs, die du hörst, erscheinen hier.") }
             "playlists" -> Playlists()
@@ -182,7 +182,7 @@ private fun Discover() {
 }
 
 @Composable
-private fun GenrePage(i: Int) {
+private fun GenrePage(i: Int, autoplay: Boolean = false) {
     val g = GENRES.getOrElse(i) { GENRES[0] }
     var mixes by remember { mutableStateOf(false) }
     val list = rememberPaged<Video>(i, mixes) { state ->
@@ -193,6 +193,7 @@ private fun GenrePage(i: Int) {
             if (state == null && s1 != null) { val (b, s2) = multiSearch(g.q, Yt.VIDEOS, ::isSong, s1); (a + b).distinctBy { it.id } to s2 } else a to s1
         }
     }
+    androidx.compose.runtime.LaunchedEffect(list.items.isNotEmpty()) { if (autoplay && list.items.isNotEmpty()) Music.play(list.items) }
     LazyColumn {
         item {
             Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(g.bg).padding(20.dp)) {

@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
             if (m != null) openRequest.value = "watch/" + m.groupValues[1]
             else if (intent.action == Intent.ACTION_SEND) openRequest.value = "search?q=" + android.net.Uri.encode(text.take(100))
         } else if (intent.getStringExtra("open") == "player") openRequest.value = "player"
+        else intent.getStringExtra("route")?.let { openRequest.value = it } // e.g. music/genre/0-play (automatic test)
     }
 
     override fun onUserLeaveHint() {
