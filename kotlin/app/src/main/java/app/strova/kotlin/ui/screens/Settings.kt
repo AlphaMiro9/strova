@@ -182,7 +182,7 @@ fun AboutScreen() {
             "🔒 Deine Daten bleiben bei dir" to "Abos, Likes, Verlauf und Playlists liegen nur auf deinem Gerät. Es gibt keinen Strova-Server, der etwas sammelt.",
             "🌐 Welche Dienste Strova anfragt" to "Videos und Musik kommen direkt von YouTube (über die freie NewPipe-Extractor-Bibliothek). Übertragen wird nur, was für das jeweilige Video nötig ist – nie deine Abos oder dein Verlauf.",
             "⚙️ Diese App" to "Die native Android-Version von Strova, geschrieben in Kotlin mit Jetpack Compose und Media3. Musik läuft im Hintergrund weiter, mit Steuerung auf dem Sperrbildschirm.",
-            "💜 Kostenlos & Open Source" to "Strova kostet nichts und ist quelloffen unter der MIT-Lizenz.",
+            "💜 Kostenlos & Open Source" to "Strova kostet nichts und ist quelloffen unter der GNU GPL 3.0. Videos und Musik holt die App über die freie NewPipe-Extractor-Bibliothek (ebenfalls GPL 3.0).",
         ).forEach { (t, b) ->
             item {
                 Column(Modifier.padding(top = 18.dp)) {
