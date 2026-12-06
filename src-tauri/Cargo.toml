@@ -1,8 +1,8 @@
 [package]
 name = "strova"
-version = "1.6.1"
+version = "1.6.2"
 description = "Strova – YouTube & Musik ohne Tracking"
-license = "MIT"
+license = "GPL-3.0-or-later"
 edition = "2021"
 
 [lib]

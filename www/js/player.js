@@ -558,9 +558,17 @@
       if (!playing && N.owner() !== 'video') return;
       N.update('video', {
         title: data.private ? 'Strova' : data.title, artist: data.private ? 'Video' : data.uploaderName, playing, hasNext: !!opts.onEnded, hasPrev: false,
-        on: { play: () => playSafe(), pause: () => pauseByUser(), next: opts.onEnded ? () => opts.onEnded(true) : null, prev: () => seekBy(-10) },
+        // private videos show no picture on the lock screen
+        cover: data.private ? '' : (data.thumbnail || (data.id ? `https://i.ytimg.com/vi/${data.id}/hqdefault.jpg` : '')),
+        duration: data.live ? 0 : (video.duration || data.duration || 0), position: data.live ? -1 : video.currentTime,
+        on: {
+          play: () => playSafe(), pause: () => pauseByUser(), next: opts.onEnded ? () => opts.onEnded(true) : null, prev: () => seekBy(-10),
+          seek: (s) => { if (s >= 0 && !data.live) { video.currentTime = s; } },
+        },
       });
     }
+    video.addEventListener('loadedmetadata', () => nativeSync(!video.paused));
+    video.addEventListener('seeked', () => { if (N && N.owner() === 'video') nativeSync(!video.paused); });
     video.addEventListener('play', () => { userPaused = false; nativeSync(true); });
     // when the app/tab goes to the background (home button, other app, screen off) the system pauses videos –
     // not a pause by the user, so just keep playing (app, browser and installed web app alike)

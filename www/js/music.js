@@ -367,11 +367,22 @@
     const N = window.StrovaNative; const t = current();
     if (!N || !N.available || !t) return;
     if (!playing && N.owner() !== 'music') return; // a video took over – leave its notification alone
+    // lock screen like a music app: big cover, progress bar you can drag, heart to like
     N.update('music', {
       title: t.title, artist: t.artist, playing, hasNext: index + 1 < queue.length || radio, hasPrev: true,
-      on: { play: () => { if (eng.paused()) toggle(); }, pause: () => { if (!eng.paused()) eng.pause(); }, next: () => next(), prev: () => prev() },
+      cover: (window.Piped && Piped.hiThumb ? Piped.hiThumb(t.cover) : t.cover) || `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg`,
+      duration: eng.duration() || t.duration || 0, position: eng.time() || 0,
+      liked: Library.isLiked(t.id), canLike: true,
+      on: {
+        play: () => { if (eng.paused()) toggle(); }, pause: () => { if (!eng.paused()) eng.pause(); }, next: () => next(), prev: () => prev(),
+        seek: (s) => { if (s >= 0) { eng.seek(s); setTimeout(() => nativeSync(!eng.paused()), 300); } },
+        like: () => { const c = current(); if (c) { const on = Library.toggleLike(c); render(); if (window.toast) window.toast(on ? '❤️ Gefällt dir' : 'Like entfernt'); } },
+      },
     });
   }
+  // the lock screen needs the real length (known only after loading) and the new position after jumping
+  audio.addEventListener('loadedmetadata', () => nativeSync(!eng.paused()));
+  audio.addEventListener('seeked', () => nativeSync(!eng.paused()));
   function renderQueue() {
     const ol = sheet.querySelector('.msheet-queue ol');
     if (!showQueue) return;

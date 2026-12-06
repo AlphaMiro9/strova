@@ -21,11 +21,15 @@ public class StrovaMediaPlugin extends Plugin {
     @Override
     public void load() { instance = this; }
 
-    static void emit(String action) {
+    static void emit(String action) { emit(action, -1); }
+
+    /** pos: seconds for "seek" (lock screen progress bar), otherwise -1 */
+    static void emit(String action, double pos) {
         StrovaMediaPlugin p = instance;
         if (p == null) return;
         JSObject o = new JSObject();
         o.put("action", action);
+        if (pos >= 0) o.put("pos", pos);
         p.notifyListeners("action", o, true);
     }
 
@@ -38,15 +42,23 @@ public class StrovaMediaPlugin extends Plugin {
         boolean playing = Boolean.TRUE.equals(call.getBoolean("playing", true));
         boolean hasNext = Boolean.TRUE.equals(call.getBoolean("hasNext", false));
         boolean hasPrev = Boolean.TRUE.equals(call.getBoolean("hasPrev", false));
+        String cover = call.getString("cover", "");
+        Double dur = call.getDouble("duration", 0.0), pos = call.getDouble("position", -1.0);
+        long durationMs = dur == null ? 0 : Math.round(dur * 1000);
+        long positionMs = pos == null || pos < 0 ? -1 : Math.round(pos * 1000);
+        boolean liked = Boolean.TRUE.equals(call.getBoolean("liked", false));
+        boolean canLike = Boolean.TRUE.equals(call.getBoolean("canLike", false));
         askForNotifications();
         try {
             StrovaMediaService s = StrovaMediaService.instance;
             if (s != null) {
-                s.apply(title, artist, playing, hasNext, hasPrev);
+                s.apply(title, artist, playing, hasNext, hasPrev, cover, durationMs, positionMs, liked, canLike);
             } else if (playing) {
                 Intent i = new Intent(getContext(), StrovaMediaService.class).setAction(StrovaMediaService.ACTION_UPDATE)
                         .putExtra("title", title).putExtra("artist", artist).putExtra("playing", true)
-                        .putExtra("hasNext", hasNext).putExtra("hasPrev", hasPrev);
+                        .putExtra("hasNext", hasNext).putExtra("hasPrev", hasPrev)
+                        .putExtra("cover", cover).putExtra("durationMs", durationMs).putExtra("positionMs", positionMs)
+                        .putExtra("liked", liked).putExtra("canLike", canLike);
                 ContextCompat.startForegroundService(getContext(), i);
             }
             call.resolve();

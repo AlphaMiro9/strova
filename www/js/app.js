@@ -634,7 +634,7 @@
       <div class="about-grid">
         <div class="panel"><h3>🔒 Deine Daten bleiben bei dir</h3><p>Abos, Likes, Verlauf, Playlists und Soaps liegen nur auf deinem Gerät. Es gibt keinen Strova-Server, der etwas sammelt, und keine Analyse-Tools. In den Apps sichert Strova alles automatisch als Datei in deinen Dokumenten.</p></div>
         <div class="panel"><h3>🌐 Welche Dienste Strova anfragt</h3><p>Videos kommen direkt von YouTube (in den Apps) oder über freie Piped-/Invidious-Server, Überspring-Abschnitte von SponsorBlock, TikTok-Clips über tikwm.com, Updates von GitHub. Übertragen wird nur, was für das jeweilige Video nötig ist – nie deine Abos oder dein Verlauf.</p></div>
-        <div class="panel"><h3>💜 Kostenlos & Open Source</h3><p>Strova kostet nichts und ist quelloffen unter der MIT-Lizenz.</p></div>
+        <div class="panel"><h3>💜 Kostenlos & Open Source</h3><p>Strova kostet nichts und ist quelloffen unter der GNU GPL 3.0 – jeder darf es nutzen, ändern und weitergeben, solange es dabei offen bleibt.</p></div>
         <div class="panel"><h3>✉️ Kontakt & Feedback</h3><p>Fehler gefunden oder eine Idee? Schreib uns auf <a href="https://github.com/AlphaMiro9/strova/issues" target="_blank" rel="noopener">GitHub</a>. Website: <a href="https://alphamiro9.github.io/strova/" target="_blank" rel="noopener">alphamiro9.github.io/strova</a></p></div>
       </div>
       <p class="sub about-legal">Strova ist nicht mit YouTube, Google, TikTok oder Spotify verbunden. Alle Videos, Bilder und Musik gehören ihren Urhebern.</p>

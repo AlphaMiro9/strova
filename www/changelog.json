@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.6.2",
+    "date": "2026-12-06",
+    "items": [
+      "**Sperrbildschirm wie in Musik-Apps** (Android): großes Cover, Titel und Künstler, Fortschrittsbalken zum Spulen und ein ❤️-Knopf zum Liken – auch in der Benachrichtigung",
+      "Auch Videos zeigen auf dem Sperrbildschirm ihr Vorschaubild und lassen sich dort spulen (private Videos bleiben ohne Bild)",
+      "Strova-Symbol statt Standard-Play-Zeichen in der Statusleiste",
+      "**Weniger „Bist du ein Bot?“** (aus dem Hotfix für 1.6.1): sparsamere Anfragen an YouTube und ein eigener Strova-Hinweis mit automatischem Neuversuch",
+      "Strova steht jetzt unter der **GNU GPL 3.0** – weiterhin kostenlos und quelloffen"
+    ],
+    "hotfixes": []
+  },
+  {
     "version": "1.6.1",
     "date": "2026-12-06",
     "items": [

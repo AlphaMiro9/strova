@@ -71,4 +71,4 @@ git tag v1.0.1 && git push --tags
 
 ## Rechtliches
 
-Strova ist nicht mit YouTube, Google, TikTok oder Spotify verbunden. Kurzdramen und TikToks werden nur über die offiziellen Player eingebettet. Lokale Quelle: [YouTube.js](https://github.com/LuanRT/YouTube.js) (MIT). Bilder der Originals: KI-generiert mit [Pollinations](https://pollinations.ai). Alle Inhalte gehören ihren Urhebern. SponsorBlock-Daten: [sponsor.ajay.app](https://sponsor.ajay.app) (CC BY-NC-SA 4.0). Lizenz: MIT.
+Strova ist nicht mit YouTube, Google, TikTok oder Spotify verbunden. Kurzdramen und TikToks werden nur über die offiziellen Player eingebettet. Lokale Quelle: [YouTube.js](https://github.com/LuanRT/YouTube.js) (MIT). Bilder der Originals: KI-generiert mit [Pollinations](https://pollinations.ai). Alle Inhalte gehören ihren Urhebern. SponsorBlock-Daten: [sponsor.ajay.app](https://sponsor.ajay.app) (CC BY-NC-SA 4.0). Lizenz: [GNU GPL 3.0 oder neuer](LICENSE) – Strova darf frei genutzt, geändert und weitergegeben werden, solange abgeleitete Versionen ebenfalls offen bleiben.

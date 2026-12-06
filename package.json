@@ -1,9 +1,9 @@
 {
   "name": "strova",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "private": true,
   "description": "Strova – YouTube-Client über Piped mit eigenem Player und Stimmungen. Für Windows, macOS, Linux, Android und als Web-App.",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/vendor.mjs",
