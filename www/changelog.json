@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.6.0",
+    "date": "2026-12-06",
+    "items": [
+      "**Viel mehr Musik:** jedes Genre zeigt jetzt rund 100 Songs, mit „Mehr laden“ noch mehr – dazu das neue Genre „Schlaf“",
+      "**Lange Mixes:** 1- bis 10-Stunden-Mixes hören (z. B. 6 h zum Lernen oder Schlafen) – Strova merkt sich, wo du warst",
+      "**Discord-Status** (Desktop-App): Freunde sehen, was du hörst, und können mit „Mithören in Strova“ an derselben Stelle einsteigen",
+      "**Untertitel** werden wieder angezeigt – auch im Bild-im-Bild-Fenster"
+    ],
+    "hotfixes": []
+  },
+  {
     "version": "1.5.1",
     "date": "2026-12-06",
     "items": [

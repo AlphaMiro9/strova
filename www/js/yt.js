@@ -43,6 +43,8 @@
       rel: '0', playsinline: '1', modestbranding: '1', hl: 'de', cc_lang_pref: 'de',
     });
     if (opts.loop) { params.set('loop', '1'); params.set('playlist', opts.id); }
+    // subtitles on in Strova → also on in the YouTube fallback player
+    try { if (window.Store && Store.settings().captions) params.set('cc_load_policy', '1'); } catch (e) {}
     if (/^https?:$/.test(location.protocol)) params.set('origin', location.origin);
     const target = document.createElement('iframe');
     target.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(opts.id)}?${params}`;

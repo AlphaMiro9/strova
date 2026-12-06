@@ -1,3 +1,6 @@
+#[cfg(desktop)]
+mod discord;
+
 use std::path::PathBuf;
 use tauri::Manager;
 
@@ -55,12 +58,24 @@ pub fn run() {
         // Opens external links in the system browser
         .plugin(tauri_plugin_opener::init())
         // Restart after an update
-        .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![backup_write, backup_read, diag_write]);
+        .plugin(tauri_plugin_process::init());
 
     // Signed in-app updates from GitHub Releases
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
+    // Discord status ("Hört Strova") only exists on desktop
+    #[cfg(desktop)]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        backup_write,
+        backup_read,
+        diag_write,
+        discord::discord_set,
+        discord::discord_clear,
+        discord::discord_status
+    ]);
+    #[cfg(not(desktop))]
+    let builder = builder.invoke_handler(tauri::generate_handler![backup_write, backup_read, diag_write]);
 
     builder
         .run(tauri::generate_context!())

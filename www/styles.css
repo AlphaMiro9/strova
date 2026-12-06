@@ -496,3 +496,8 @@ h1, h2, h3 { letter-spacing: -.02em; margin: 0; }
   .related .thumb { width: 112px; }
   .related .meta .avatar { display: none; }
 }
+/* document picture-in-picture (with subtitles) */
+.pip-body { margin: 0; background: #000; height: 100vh; overflow: hidden; }
+.pip-body .player { width: 100vw; height: 100vh; border-radius: 0; aspect-ratio: auto; max-height: none; }
+.p-pip-holder { aspect-ratio: 16 / 9; width: 100%; border-radius: var(--radius, 16px); background: #000; display: grid; place-items: center; color: rgba(255,255,255,.7); font-weight: 600; }
+.player .p-btn.on { color: var(--accent-2, #a78bfa); }

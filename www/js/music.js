@@ -49,6 +49,14 @@
       p.tracks = p.tracks.filter(x => x.id !== trackId); LS.set('playlists', all);
     },
     recent() { return LS.get('recent', []); },
+    /** Long mixes (6 h etc.) continue where you stopped – like an audiobook. */
+    pos(id) { const p = LS.get('pos', {})[id]; return p && p.t > 30 ? p.t : 0; },
+    setPos(id, t, dur) {
+      const all = LS.get('pos', {});
+      if (!dur || t > dur - 60) delete all[id]; else all[id] = { t: Math.floor(t), at: Date.now() };
+      const keys = Object.keys(all); if (keys.length > 40) keys.sort((a, b) => all[a].at - all[b].at).slice(0, keys.length - 40).forEach(k => delete all[k]);
+      LS.set('pos', all);
+    },
     addRecent(t) { LS.set('recent', [track(t), ...Library.recent().filter(x => x.id !== t.id)].slice(0, 50)); },
   };
 
@@ -153,19 +161,19 @@
     ytBox.classList.remove('big'); ytShade.hidden = true;
     sheet.classList.remove('has-video');
   }
-  function startYT(t) {
+  function startYT(t, from) {
     stopYT(); stopMse();
     audio.pause(); audio.removeAttribute('src');
     mode = 'yt';
     ytBox.hidden = false;
     sheet.classList.add('has-video');
     yt = StrovaYT.create(ytBox, {
-      id: t.id,
+      id: t.id, start: from > 1 ? from : startAt && startAt.id === t.id ? startAt.t : (t.duration || 0) >= LONG ? Library.pos(t.id) : 0,
       onState: (s) => { if (s === 1) window.dispatchEvent(new Event('strova:music-play')); renderPlayState(); if (s === 1) bar.classList.remove('loading'); },
       onEnded: () => next(true),
       onError: () => { window.toast && window.toast('„' + t.title + '“ nicht abspielbar – nächster Song'); setTimeout(() => next(true), 800); },
     });
-    ytPoll = setInterval(() => { updateTime(); placeYT(); }, 500);
+    ytPoll = setInterval(() => { updateTime(); placeYT(); savePos(); }, 500);
     placeYT();
   }
   // One interface for both engines
@@ -206,9 +214,20 @@
 
   // ── Core controls ──
   const current = () => queue[index] || null;
+  const LONG = 1200; // from 20 minutes on a track counts as a mix → remember the position
+  let lastPosSave = 0;
+  let startAt = null; // {id, t}: "Mithören" link → start this track at a given second
+  function savePos(force) {
+    const t = current(); if (!t || bar.classList.contains('loading')) return; // not while the next track loads (time still 0)
+    const d = eng.duration() || t.duration || 0;
+    if (d < LONG) return;
+    const now = Date.now(); if (!force && now - lastPosSave < 5000) return;
+    lastPosSave = now; Library.setPos(t.id, eng.time(), d);
+  }
 
   async function loadIndex(i, autoplay = true) {
     if (i < 0 || i >= queue.length) return;
+    if (index >= 0 && queue[index] && queue[index].id !== (queue[i] && queue[i].id)) savePos(true);
     index = i;
     const t = queue[i];
     loadingId = t.id;
@@ -224,18 +243,25 @@
       stopMse();
       if (s.local) {
         audio.dataset.fallback = '[]';
-        mse = StrovaMSE.attach(audio, { a: s.local }, { duration: s.duration || t.duration, onError: () => { if (loadingId === t.id) { mse = null; startYT(t); } } });
+        mse = StrovaMSE.attach(audio, { a: s.local }, { duration: s.duration || t.duration, onError: () => { if (loadingId === t.id) { const at = audio.currentTime; mse = null; startYT(t, at); } } });
       } else audio.src = s.url;
       audio.dataset.fallback = JSON.stringify(s.local ? [] : s.fallback);
+      const resume = startAt && startAt.id === t.id ? startAt.t : (t.duration || s.duration || 0) >= LONG ? Library.pos(t.id) : 0;
+      if (startAt && startAt.id === t.id) startAt = null;
+      if (resume) {
+        const go = () => { if (loadingId === t.id) { try { audio.currentTime = resume; } catch (e) {} } };
+        if (audio.readyState >= 1) go(); else audio.addEventListener('loadedmetadata', go, { once: true });
+        window.toast && window.toast((resume === Library.pos(t.id) ? 'Weiter bei ' : 'Start bei ') + fmt(resume));
+      }
       // watchdog: some servers accept the request but never deliver – don't stay silent at 0:00
       // (set before play(): its promise stays pending while such a stream "loads")
       if (autoplay) {
-        const startedAt = audio.currentTime;
+        const startedAt = resume || audio.currentTime;
         setTimeout(() => {
           if (loadingId !== t.id || mode !== 'audio' || audio.paused || audio.currentTime > startedAt + 0.5) return;
           // the other links come from the same stuck server → straight to the last resort
           streamCache.delete(t.id);
-          startYT(t);
+          startYT(t, audio.currentTime); // keeps the start position (resume / "Mithören")
         }, 12000);
       }
       if (autoplay) await audio.play().catch(() => {});
@@ -330,6 +356,7 @@
     const playing = !eng.paused();
     $all('.m-play').forEach(b => { b.innerHTML = playing ? ICON.pause : ICON.play; b.setAttribute('aria-label', playing ? 'Pause' : 'Abspielen'); });
     sheet.classList.toggle('is-playing', playing);
+    window.dispatchEvent(new Event('strova:music-state')); // Discord status etc.
     document.body.classList.toggle('music-playing', playing);
     nativeSync(playing);
   }
@@ -378,7 +405,9 @@
   // ── Events ──
   audio.addEventListener('play', renderPlayState);
   audio.addEventListener('pause', renderPlayState);
-  audio.addEventListener('timeupdate', updateTime);
+  audio.addEventListener('timeupdate', () => { updateTime(); savePos(); });
+  audio.addEventListener('pause', () => savePos(true));
+  window.addEventListener('pagehide', () => savePos(true));
   audio.addEventListener('loadedmetadata', updateTime);
   audio.addEventListener('ended', () => next(true));
   audio.addEventListener('error', () => {
@@ -428,7 +457,7 @@
   sheet.querySelector('.m-video').addEventListener('click', () => setBig(!ytBox.classList.contains('big')));
   sheet.querySelector('.m-add').addEventListener('click', () => { const t = current(); if (t) Music.pickPlaylist(t); });
   seek.addEventListener('input', () => { seek.dragging = true; const d = eng.duration() || 0; sheet.querySelector('.m-times span').textContent = fmt(d * seek.value / 1000); seek.style.setProperty('--p', seek.value / 10 + '%'); });
-  seek.addEventListener('change', () => { const d = eng.duration() || 0; eng.seek(d * seek.value / 1000); seek.dragging = false; });
+  seek.addEventListener('change', () => { const d = eng.duration() || 0; eng.seek(d * seek.value / 1000); seek.dragging = false; setTimeout(() => window.dispatchEvent(new Event('strova:music-state')), 400); });
 
   // swipe down to close the sheet on phones
   let startY = null;
@@ -453,6 +482,9 @@
     current: () => current(),
     isPlaying: () => !eng.paused(),
     time: () => eng.time(),
+    duration: () => eng.duration() || (current() && current().duration) || 0,
+    /** Plays one track from second `at` on (used by "Mithören" links). */
+    playAt(t, at) { startAt = at > 1 ? { id: t.id, t: Math.floor(at) } : null; play([t], 0); },
     engine: () => mode,
     /** Simple dialog to pick or create a playlist for a track */
     pickPlaylist(t) {

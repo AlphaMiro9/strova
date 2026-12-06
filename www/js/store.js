@@ -31,6 +31,8 @@
     resume: true,
     saveHistory: true,
     captions: false,
+    discordRpc: true, // desktop app: show what you listen to on Discord
+    discordAppId: '',
     privateArea: false, // 18+ area – off unless switched on in the settings
     privatePass: null,
     privateSrc: 'ph',

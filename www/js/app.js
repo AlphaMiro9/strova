@@ -641,21 +641,54 @@
   }
 
   // ───────── Music ─────────
+  // Several queries per genre: one search page only gives ~20 hits, and after removing mixes and
+  // shorts just a handful of real songs were left. Now 4 queries × 2 pages + "Mehr laden".
   const GENRES = [
-    { name: 'Charts', q: 'top hits 2026 charts', bg: 'linear-gradient(135deg,#8b5cf6,#ec4899)', emo: '🏆' },
-    { name: 'Deutschrap', q: 'deutschrap neu', bg: 'linear-gradient(135deg,#111827,#ef4444)', emo: '🎤' },
-    { name: 'Pop', q: 'pop hits', bg: 'linear-gradient(135deg,#f472b6,#fb923c)', emo: '✨' },
-    { name: 'Chill', q: ['chill lofi beats', 'chill songs', 'lofi hip hop song'], bg: 'linear-gradient(135deg,#0ea5e9,#6366f1)', emo: '🌙' },
-    { name: 'Party', q: 'party hits remix', bg: 'linear-gradient(135deg,#f59e0b,#ef4444)', emo: '🎉' },
-    { name: 'Workout', q: 'workout gym music', bg: 'linear-gradient(135deg,#22c55e,#0ea5e9)', emo: '💪' },
-    { name: 'Rock', q: 'rock classics', bg: 'linear-gradient(135deg,#475569,#dc2626)', emo: '🎸' },
-    { name: 'Electronic', q: 'edm electronic hits', bg: 'linear-gradient(135deg,#06b6d4,#a855f7)', emo: '🎧' },
-    { name: 'Fokus', q: ['lofi study song', 'piano instrumental song', 'ambient instrumental track', 'focus music instrumental'], bg: 'linear-gradient(135deg,#14b8a6,#3b82f6)', emo: '🧠' },
-    { name: 'Gefühle', q: 'sad songs emotional', bg: 'linear-gradient(135deg,#6366f1,#ec4899)', emo: '🥹' },
+    { name: 'Charts', q: ['top hits 2026 charts', 'charts deutschland 2026', 'neue songs 2026', 'viral hits 2026'], mix: 'charts mix', bg: 'linear-gradient(135deg,#8b5cf6,#ec4899)', emo: '🏆' },
+    { name: 'Deutschrap', q: ['deutschrap neu', 'deutschrap hits 2026', 'deutschrap klassiker', 'deutscher rap song'], mix: 'deutschrap mix', bg: 'linear-gradient(135deg,#111827,#ef4444)', emo: '🎤' },
+    { name: 'Pop', q: ['pop hits', 'pop songs 2026', 'pop hits 2010er', 'deutsch pop songs'], mix: 'pop hits mix', bg: 'linear-gradient(135deg,#f472b6,#fb923c)', emo: '✨' },
+    { name: 'Chill', q: ['chill lofi beats', 'chill songs', 'lofi hip hop song', 'chill rnb songs', 'acoustic chill songs'], mix: 'lofi chill mix', bg: 'linear-gradient(135deg,#0ea5e9,#6366f1)', emo: '🌙' },
+    { name: 'Party', q: ['party hits remix', 'party songs', 'club hits', 'partyschlager hits'], mix: 'party mix', bg: 'linear-gradient(135deg,#f59e0b,#ef4444)', emo: '🎉' },
+    { name: 'Workout', q: ['workout gym music', 'gym motivation songs', 'phonk gym song', 'running songs'], mix: 'workout gym mix', bg: 'linear-gradient(135deg,#22c55e,#0ea5e9)', emo: '💪' },
+    { name: 'Rock', q: ['rock classics', 'rock hits', 'alternative rock songs', 'deutschrock songs'], mix: 'rock classics mix', bg: 'linear-gradient(135deg,#475569,#dc2626)', emo: '🎸' },
+    { name: 'Electronic', q: ['edm electronic hits', 'techno songs', 'house music hits', 'drum and bass songs'], mix: 'edm techno mix', bg: 'linear-gradient(135deg,#06b6d4,#a855f7)', emo: '🎧' },
+    { name: 'Fokus', q: ['lofi study song', 'piano instrumental song', 'ambient instrumental track', 'focus music instrumental'], mix: 'study focus music', bg: 'linear-gradient(135deg,#14b8a6,#3b82f6)', emo: '🧠' },
+    { name: 'Gefühle', q: ['sad songs emotional', 'traurige lieder deutsch', 'emotional piano songs', 'heartbreak songs'], mix: 'sad songs mix', bg: 'linear-gradient(135deg,#6366f1,#ec4899)', emo: '🥹' },
+    { name: 'Schlaf', q: ['sleep music song', 'calm piano song', 'relaxing ambient song'], mix: 'sleep music', bg: 'linear-gradient(135deg,#1e293b,#6366f1)', emo: '😴' },
   ];
+  // long mixes, albums, sleep music: from 20 minutes up to 12 hours (6-hour mixes included)
+  const MIX_LEN = ['1 hour', '3 hours', '6 hours', '10 hours'];
+  const isMix = (x) => x.type === 'video' && !x.live && x.duration >= 1200 && x.duration <= 12 * 3600;
   const musicLists = {}; // listKey -> tracks, used by click handlers
   // real songs, not hour-long mixes or shorts
   const isSong = (x) => x.type === 'video' && !x.live && !x.isShort && x.duration >= 60 && x.duration <= 600;
+  /**
+   * Collects tracks from several searches with paging. next() returns only the new tracks;
+   * each query remembers its own next page, so "Mehr laden" keeps finding fresh songs.
+   */
+  function trackSource(queries, filter, keep) {
+    const state = queries.map(q => ({ q, page: null, done: false }));
+    const seen = new Set();
+    return {
+      get done() { return state.every(s => s.done); },
+      async next(pages = 1) {
+        const out = []; let firstErr = null, okAny = false;
+        for (let p = 0; p < pages; p++) {
+          const live = state.filter(s => !s.done); if (!live.length) break;
+          const res = await Promise.allSettled(live.map(s => Piped.search(s.q, filter, s.page || undefined)));
+          res.forEach((r, i) => {
+            const s = live[i];
+            if (r.status !== 'fulfilled') { firstErr = firstErr || r.reason; s.done = true; return; }
+            okAny = true;
+            s.page = r.value.nextpage; if (!s.page || !r.value.items.length) s.done = true;
+            r.value.items.forEach(x => { if (keep(x) && !seen.has(x.id)) { seen.add(x.id); out.push(x); } });
+          });
+        }
+        if (!okAny && firstErr) throw firstErr;
+        return out;
+      },
+    };
+  }
 
   function trackRow(t, i, listKey, opts = {}) {
     const cur = Music.current();
@@ -793,29 +826,56 @@
       <div class="section"><h2>Genres & Stimmungen</h2></div>
       <div class="genres">${GENRES.map((g, i) => `<button class="genre" data-g="${i}" style="background:${g.bg};animation-delay:${i * 35}ms"><b>${g.name}</b><span>${g.emo}</span></button>`).join('')}</div>
       <div class="section"><h2 id="pickTitle">${pick.emo} Für dich: ${pick.name}</h2><button class="btn" id="pickPlay">${Music.ICON.play} Alle abspielen</button></div>
-      <div id="pickList">${trackSkeleton()}</div>`);
+      <div class="seg mmode" role="tablist" aria-label="Art"><button class="active" data-mode="songs" role="tab">🎵 Songs</button><button data-mode="mix" role="tab">⏱ Lange Mixes (1–10 h)</button></div>
+      <div id="pickList">${trackSkeleton()}</div>
+      <div class="more" id="pickMoreBox" hidden><button class="btn" id="pickMore">Mehr laden</button></div>`);
     bindMusicTabs();
     view.querySelectorAll('[data-recent]').forEach(b => b.addEventListener('click', () => Music.play(rec, +b.dataset.recent)));
-    let currentList = [];
+    let currentList = [], genre = pick, mode = 'songs', src = null, loadSeq = 0;
+    const moreBox = document.getElementById('pickMoreBox'), moreBtn = document.getElementById('pickMore');
+    function makeSource(g) {
+      const qs = Array.isArray(g.q) ? g.q : [g.q];
+      if (mode === 'mix') return trackSource(MIX_LEN.map(l => `${g.mix || qs[0]} ${l}`), 'videos', isMix);
+      return trackSource(qs, 'music_songs', isSong);
+    }
     async function loadGenre(g) {
-      document.getElementById('pickTitle').textContent = `${g.emo} ${g.name}`;
+      genre = g; const seq = ++loadSeq;
+      document.getElementById('pickTitle').textContent = `${g.emo} ${g.name}${mode === 'mix' ? ' – lange Mixes' : ''}`;
       document.getElementById('pickList').innerHTML = trackSkeleton();
+      moreBox.hidden = true;
+      src = makeSource(g);
       try {
-        // several queries per genre: mood genres (Fokus, Chill) otherwise return only hour-long mixes
-        const qs = Array.isArray(g.q) ? g.q : [g.q];
-        const res = await Promise.allSettled(qs.map(q => Piped.search(q, 'music_songs')));
-        if (token !== routeToken) return;
-        const ok = res.filter(x => x.status === 'fulfilled');
-        if (!ok.length) throw res[0].reason;
-        const seen = new Set();
-        currentList = ok.flatMap(x => x.value.items).filter(x => isSong(x) && !seen.has(x.id) && seen.add(x.id));
-        document.getElementById('pickList').innerHTML = currentList.length ? trackList(currentList, 'genre') : emptyState('🔇', 'Keine Songs', 'Diese Instanz liefert gerade keine Musik.');
+        currentList = await src.next(2); // 2 pages per query → usually 60–120 songs
+        if (token !== routeToken || seq !== loadSeq) return;
+        document.getElementById('pickList').innerHTML = currentList.length ? trackList(currentList, 'genre') : emptyState('🔇', mode === 'mix' ? 'Keine Mixes' : 'Keine Songs', 'Diese Instanz liefert gerade keine Musik.');
+        moreBox.hidden = src.done || !currentList.length;
       } catch (err) {
-        if (token !== routeToken) return;
+        if (token !== routeToken || seq !== loadSeq) return;
         document.getElementById('pickList').innerHTML = errorState(err);
         bindRetry(() => loadGenre(g));
       }
     }
+    moreBtn.addEventListener('click', async () => {
+      if (!src) return; const seq = loadSeq;
+      moreBtn.disabled = true; moreBtn.textContent = 'Lädt …';
+      try {
+        const add = await src.next(1);
+        if (token !== routeToken || seq !== loadSeq) return;
+        const from = currentList.length;
+        currentList.push(...add); musicLists.genre = currentList;
+        const ol = document.querySelector('#pickList ol.tracks');
+        if (ol) ol.insertAdjacentHTML('beforeend', add.map((t, i) => trackRow(t, from + i, 'genre')).join(''));
+        if (!add.length) toast('Keine weiteren Songs gefunden');
+        moreBox.hidden = src.done;
+      } catch (e) { toast('Konnte nicht mehr laden'); }
+      moreBtn.disabled = false; moreBtn.textContent = 'Mehr laden';
+    });
+    view.querySelector('.mmode').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mode]'); if (!b || b.dataset.mode === mode) return;
+      mode = b.dataset.mode;
+      view.querySelectorAll('.mmode button').forEach(x => x.classList.toggle('active', x === b));
+      loadGenre(genre);
+    });
     view.querySelector('.genres').addEventListener('click', (e) => {
       const b = e.target.closest('[data-g]'); if (!b) return;
       view.querySelectorAll('.genre').forEach(x => x.classList.toggle('active', x === b));
@@ -828,17 +888,38 @@
 
   async function pageMusicSearch(q, token) {
     setView(musicHead('', q) + `<div class="section"><h2>Songs zu „${esc(q)}“</h2></div><div id="songs">${trackSkeleton()}</div>
-      <div class="section"><h2>Künstler</h2></div><div id="artists" class="artists"></div>`);
+      <div class="more" id="songsMoreBox" hidden><button class="btn" id="songsMore">Mehr laden</button></div>
+      <div class="section"><h2>Künstler</h2></div><div id="artists" class="artists"></div>
+      <div class="section"><h2>⏱ Lange Mixes & Alben</h2></div><div id="mixes"><p class="sub">Lädt …</p></div>`);
     bindMusicTabs();
+    const songSrc = trackSource([q], 'music_songs', (x) => x.type === 'video' && !x.live && x.duration <= 1200);
+    // long versions: "<q>" as video search keeps the 1-10 h mixes that music_songs never returns
+    const mixSrc = trackSource([q + ' mix', q + ' full album'], 'videos', isMix);
+    mixSrc.next(1).then(list => {
+      if (token !== routeToken) return;
+      document.getElementById('mixes').innerHTML = list.length ? trackList(list, 'searchmix') : '<p class="sub">Keine langen Mixes gefunden.</p>';
+    }).catch(() => { if (token === routeToken) document.getElementById('mixes').innerHTML = '<p class="sub">Mixes konnten nicht geladen werden.</p>'; });
     try {
-      const [songs, artists] = await Promise.all([
-        Piped.search(q, 'music_songs'),
+      const [all, artists] = await Promise.all([
+        songSrc.next(2),
         Piped.search(q, 'music_artists').catch(() => ({ items: [] })),
       ]);
       if (token !== routeToken) return;
-      const all = songs.items.filter(x => x.type === 'video');
-      const list = all.filter(isSong).length ? all.filter(isSong) : all;
+      const list = all.filter(isSong).length >= 5 ? all.filter(isSong) : all;
       document.getElementById('songs').innerHTML = list.length ? trackList(list, 'search') : emptyState('🔍', 'Keine Songs gefunden', 'Versuche einen anderen Suchbegriff.');
+      const box = document.getElementById('songsMoreBox'), btn = document.getElementById('songsMore');
+      box.hidden = songSrc.done || !list.length;
+      btn.addEventListener('click', async () => {
+        btn.disabled = true; btn.textContent = 'Lädt …';
+        try {
+          const add = await songSrc.next(1);
+          if (token !== routeToken) return;
+          const from = list.length; list.push(...add); musicLists.search = list;
+          document.querySelector('#songs ol.tracks').insertAdjacentHTML('beforeend', add.map((t, i) => trackRow(t, from + i, 'search')).join(''));
+          box.hidden = songSrc.done;
+        } catch (e) { toast('Konnte nicht mehr laden'); }
+        btn.disabled = false; btn.textContent = 'Mehr laden';
+      });
       const arts = artists.items.filter(x => x.type === 'channel').slice(0, 10);
       document.getElementById('artists').innerHTML = arts.map((a, i) => `<a class="artist" href="#/channel/${esc(a.id)}" style="animation-delay:${i * 40}ms"><img src="${esc(a.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer"><b>${esc(a.name)}</b><small>Künstler</small></a>`).join('') || '<p class="sub">Keine Künstler gefunden.</p>';
     } catch (err) {
@@ -915,6 +996,8 @@
           ${hidden.length ? `<div class="hidden-list">${hidden.map(h => `<div class="hidden-item">${h.avatar ? `<img src="${esc(h.avatar)}" alt="" referrerpolicy="no-referrer">` : '<span class="pl-cover sm">👤</span>'}<b>${esc(h.name)}</b><button class="btn" data-unhide="${esc(h.id)}">Wieder zeigen</button></div>`).join('')}</div>` : ''}
         </div>
 
+        ${window.StrovaDiscord ? StrovaDiscord.settingsHtml(s) : ''}
+
         ${window.Privat ? Privat.settingsHtml() : ''}
 
         ${group('🗂️', 'Daten')}
@@ -939,6 +1022,7 @@
       </div>`);
 
     if (window.Privat) Privat.bindSettings(view, pageSettings);
+    if (window.StrovaDiscord) StrovaDiscord.bindSettings(view);
     const theme = document.getElementById('s_theme');
     theme.value = s.theme;
     theme.addEventListener('change', () => { Store.setSetting('theme', theme.value); applyTheme(); });
@@ -1043,6 +1127,7 @@
       case 'settings': return pageSettings();
       case 'about': return pageAbout();
       case 'diag': return pageDiag();
+      case 'listen': return window.StrovaDiscord ? StrovaDiscord.page(parts[1], params, view, token) : null;
       default: setView(emptyState('🧭', 'Seite nicht gefunden', 'Diese Adresse gibt es nicht.', '<a class="btn primary" href="#/">Zur Startseite</a>'));
     }
   }

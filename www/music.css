@@ -211,3 +211,11 @@ body.sheet-open, html:has(body.sheet-open) { overflow: hidden; }
   .quick-item .pl-cover { width: 48px; height: 48px; }
   .quick-item small { display: none; }
 }
+.mmode { margin: -4px 0 14px; }
+/* "Mithören" page (Discord button) */
+.listen { display: flex; gap: 28px; align-items: center; flex-wrap: wrap; padding: 24px 0; }
+.listen-art { width: min(360px, 100%); aspect-ratio: 1; border-radius: 20px; overflow: hidden; box-shadow: var(--shadow); background: var(--surface-2); }
+.listen-art img { width: 100%; height: 100%; object-fit: cover; }
+.listen-meta { flex: 1; min-width: 240px; }
+.listen-meta small { color: var(--accent-2); font-weight: 700; }
+.listen-meta h1 { margin: 6px 0 4px; font-size: clamp(24px, 4vw, 38px); line-height: 1.15; }
