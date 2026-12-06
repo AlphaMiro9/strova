@@ -148,7 +148,7 @@ fun EmptyState(emoji: String, title: String, text: String, action: (@Composable 
 fun ErrorState(err: Throwable?, retry: () -> Unit) {
     val msg = err?.message?.take(200) ?: "Unbekannter Fehler"
     EmptyState("🛰️", "Keine Verbindung zu YouTube", "$msg – probiere es erneut.") {
-        Button(onClick = retry) { Text("Erneut versuchen") }
+        GradButton(onClick = retry) { Text("Erneut versuchen") }
     }
 }
 
@@ -187,7 +187,7 @@ fun ChipRow(items: List<Pair<String, String>>, selected: String?, onPick: (Strin
     ) {
         items(items.size) { i ->
             val (key, label) = items[i]
-            FilterChip(selected = key == selected, onClick = { onPick(key) }, label = { Text(label) })
+            StrovaChip(label, key == selected) { onPick(key) }
         }
     }
 }

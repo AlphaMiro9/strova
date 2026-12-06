@@ -58,6 +58,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import app.strova.kotlin.ui.GradButton
+import app.strova.kotlin.ui.StrovaChip
 import app.strova.kotlin.MainActivity
 import app.strova.kotlin.data.Channel
 import app.strova.kotlin.data.StreamData
@@ -204,7 +206,7 @@ fun WatchScreen(id: String, startAt: Long?, activity: MainActivity, inPip: Boole
                     playError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
                         Text(playError!!, color = Color.White)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 10.dp)) {
-                            Button(onClick = { playError = null; data = null; attempt++ }) { Text("Erneut") }
+                            GradButton(onClick = { playError = null; data = null; attempt++ }) { Text("Erneut") }
                             OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id"))) }) { Text("Auf YouTube", color = Color.White) }
                         }
                     }
@@ -217,7 +219,7 @@ fun WatchScreen(id: String, startAt: Long?, activity: MainActivity, inPip: Boole
             if (error != null) item {
                 EmptyState("🛰️", "Video konnte nicht geladen werden", error?.message?.take(200) ?: "") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { attempt++ }) { Text("Erneut versuchen") }
+                        GradButton(onClick = { attempt++ }) { Text("Erneut versuchen") }
                         OutlinedButton(onClick = { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$id"))) }) { Text("Auf YouTube") }
                     }
                 }
@@ -269,7 +271,7 @@ private fun WatchInfo(d: StreamData, height: Int, onHeight: (Int) -> Unit, onPla
             }
             if (v.uploaderUrl.isNotEmpty()) {
                 if (subbed) OutlinedButton(onClick = { Store.toggleSub(Channel(v.uploaderUrl, v.uploaderName, v.uploaderAvatar)); nav.toast("Abo entfernt") }) { Text("Abonniert ✓") }
-                else Button(onClick = { Store.toggleSub(Channel(v.uploaderUrl, v.uploaderName, v.uploaderAvatar)); nav.toast("${v.uploaderName} abonniert") }) { Text("Abonnieren") }
+                else GradButton(onClick = { Store.toggleSub(Channel(v.uploaderUrl, v.uploaderName, v.uploaderAvatar)); nav.toast("${v.uploaderName} abonniert") }) { Text("Abonnieren") }
             }
         }
 

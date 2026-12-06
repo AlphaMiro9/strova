@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.strova.kotlin.ui.GradButton
+import app.strova.kotlin.ui.StrovaChip
 import app.strova.kotlin.data.Item
 import app.strova.kotlin.data.Store
 import app.strova.kotlin.data.Video
@@ -122,6 +124,8 @@ fun HomeScreen() {
     LazyColumn {
         item {
             Column(Modifier.padding(16.dp)) {
+                Text(java.text.SimpleDateFormat("EEEE, d. MMMM yyyy", java.util.Locale.GERMANY).format(java.util.Date()).uppercase(java.util.Locale.GERMANY),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, letterSpacing = 1.sp)
                 Text("$greet 👋", style = MaterialTheme.typography.headlineMedium)
                 Text("Worauf hast du Lust? Wähle eine Stimmung oder schau, was gerade angesagt ist.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -129,7 +133,7 @@ fun HomeScreen() {
         }
         item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(MOODS) { m -> AssistChip(onClick = { nav.go("mood/" + m.key) }, label = { Text("${m.emo} ${m.name}") }) }
+                items(MOODS) { m -> StrovaChip("${m.emo} ${m.name}", false) { nav.go("mood/" + m.key) } }
             }
         }
         if (cont.isNotEmpty()) {
@@ -178,7 +182,7 @@ fun MoodsScreen() {
                 else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 4.dp)) {
                     REACTIONS.forEach { (e, _) ->
                         val n = reactions.values.count { it.emoji == e }
-                        if (n > 0) AssistChip(onClick = { nav.go("library/reactions") }, label = { Text("$e $n") })
+                        if (n > 0) StrovaChip("$e $n", false) { nav.go("library/reactions") }
                     }
                 }
             }

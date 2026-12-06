@@ -68,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
+import app.strova.kotlin.ui.GradButton
+import app.strova.kotlin.ui.StrovaChip
 import app.strova.kotlin.data.Store
 import app.strova.kotlin.data.Video
 import app.strova.kotlin.data.Yt
@@ -202,7 +204,7 @@ private fun GenrePage(i: Int, autoplay: Boolean = false) {
                 if (list.items.isNotEmpty()) Text("${list.items.size} ${if (mixes) "Mixes" else "Songs"}", color = Color.White.copy(alpha = .85f))
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { if (list.items.isNotEmpty()) Music.play(list.items) }, enabled = list.items.isNotEmpty(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)) { Text("▶ Alle abspielen", maxLines = 1) }
+                    GradButton(onClick = { if (list.items.isNotEmpty()) Music.play(list.items) }, enabled = list.items.isNotEmpty(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)) { Text("▶ Alle abspielen", maxLines = 1) }
                     OutlinedButton(onClick = { if (list.items.isNotEmpty()) Music.play(list.items.shuffled()) }, enabled = list.items.isNotEmpty(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp)) { Text("🔀 Zufall", color = Color.White, maxLines = 1, softWrap = false) }
                 }
             }
@@ -273,7 +275,7 @@ private fun Playlists() {
         item {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Playlists", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
-                Button(onClick = { create = true }) { Text("＋ Neu") }
+                GradButton(onClick = { create = true }) { Text("＋ Neu") }
             }
         }
         if (all.isEmpty()) item { EmptyState("🎵", "Noch keine Playlists", "Erstelle eine Playlist und füge Songs über ⋮ hinzu.") }

@@ -47,12 +47,19 @@ jobs:
           name: strova-kotlin
           path: dist/Strova-kotlin.apk
 
-  # Starts the APK in an Android emulator: start page, a video, a search, the music player –
-  # screenshots + crash log as artifact "strova-kotlin-test".
+  # Starts the APK in Android emulators – old phone (Android 8), new phone in dark mode, tablet:
+  # start page, a video, a search, music, settings – screenshots + crash log as artifact "test-<name>".
   smoke-test:
     needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: android8-hell, api: 26, profile: pixel, night: 'no' }
+          - { name: android14-dunkel, api: 34, profile: pixel_6, night: 'yes' }
+          - { name: tablet-hell, api: 34, profile: pixel_c, night: 'no' }
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -64,12 +71,14 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
+          profile: ${{ matrix.profile }}
           disable-animations: true
           script: |
             mkdir -p shots
+            adb shell cmd uimode night ${{ matrix.night }} || true
             adb install -r Strova-kotlin.apk
             adb logcat -c
             adb shell pm grant app.strova.kotlin android.permission.POST_NOTIFICATIONS || true
@@ -85,10 +94,13 @@ jobs:
             adb shell am start -n app.strova.kotlin/.MainActivity --es route music/genre/0-play
             sleep 45
             adb exec-out screencap -p > shots/4-musik.png
+            adb shell am start -n app.strova.kotlin/.MainActivity --es route settings
+            sleep 8
+            adb exec-out screencap -p > shots/5-einstellungen.png
             adb logcat -d > shots/logcat.txt
             adb shell pidof app.strova.kotlin > shots/pid.txt || echo "nicht mehr aktiv" > shots/pid.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: strova-kotlin-test
+          name: test-${{ matrix.name }}
           path: shots/

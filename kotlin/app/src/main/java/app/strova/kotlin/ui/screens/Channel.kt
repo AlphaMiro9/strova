@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import app.strova.kotlin.ui.GradButton
+import app.strova.kotlin.ui.StrovaChip
 import app.strova.kotlin.data.Channel
 import app.strova.kotlin.data.ChannelPage
 import app.strova.kotlin.data.Store
@@ -85,7 +87,7 @@ fun ChannelScreen(id: String) {
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val on = subs.any { it.id == c.id }
                 if (on) OutlinedButton(onClick = { Store.toggleSub(c); nav.toast("Abo entfernt") }) { Text("Abonniert ✓") }
-                else Button(onClick = { Store.toggleSub(c); nav.toast("${c.name} abonniert") }) { Text("Abonnieren") }
+                else GradButton(onClick = { Store.toggleSub(c); nav.toast("${c.name} abonniert") }) { Text("Abonnieren") }
                 val isHidden = hidden.any { it.id == c.id }
                 OutlinedButton(onClick = {
                     if (isHidden) { Store.unhideChannel(c.id); nav.toast("Kanal wird wieder angezeigt") } else { Store.hideChannel(c); nav.toast("Kanal ausgeblendet") }
@@ -108,7 +110,7 @@ fun FeedScreen() {
         Column {
             Text("Abos", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp))
             EmptyState("📺", "Noch keine Abos", "Abonniere Kanäle – ganz ohne Konto. Abos aus der Strova-Web-App, NewPipe oder LibreTube holst du dir unter Einstellungen → Daten importieren.") {
-                Button(onClick = { nav.go("home") }) { Text("Entdecken") }
+                GradButton(onClick = { nav.go("home") }) { Text("Entdecken") }
             }
         }
         return

@@ -39,6 +39,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -135,15 +137,17 @@ fun StrovaRoot(activity: MainActivity) {
     CompositionLocalProvider(LocalNav provides nav) {
         val watching = route.startsWith("watch")
         Scaffold(
+            modifier = Modifier.background(MaterialTheme.colorScheme.background).strovaGlow(LocalDark.current),
+            containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(snack) },
             topBar = {
                 if (!inPip && !fullscreen && !watching) {
                     if (searching) SearchBar(onClose = { searching = false }, onSearch = { searching = false; nav.search(it) })
                     else TopAppBar(
                         title = {
-                            Text("Strova", fontWeight = FontWeight.ExtraBold, fontSize = 24.sp,
-                                modifier = Modifier.clickable { navController.navigate("home") { popUpTo("home") { inclusive = true } } })
+                            Brand(Modifier.clickable { navController.navigate("home") { popUpTo("home") { inclusive = true } } })
                         },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                         navigationIcon = {
                             if (navController.previousBackStackEntry != null && route !in TABS.map { it.first }) {
                                 IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
@@ -159,7 +163,7 @@ fun StrovaRoot(activity: MainActivity) {
             bottomBar = {
                 if (!inPip && !fullscreen) Column {
                     MiniPlayer { playerOpen = true }
-                    if (!watching) NavigationBar {
+                    if (!watching) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
                         TABS.forEach { (r, label) ->
                             NavigationBarItem(
                                 selected = route == r || (r == "music" && route.startsWith("music")) || (r == "library/{tab}" && route.startsWith("library")),
@@ -171,6 +175,7 @@ fun StrovaRoot(activity: MainActivity) {
                                     }
                                 },
                                 icon = { Icon(tabIcon(r), label) },
+                                colors = NavigationBarItemDefaults.colors(indicatorColor = Violet.copy(alpha = .2f), selectedIconColor = Violet, selectedTextColor = MaterialTheme.colorScheme.onSurface),
                                 label = { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible) },
                             )
                         }
