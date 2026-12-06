@@ -187,7 +187,7 @@
 
   function getInnertube() {
     if (ytPromise) return ytPromise;
-    ytPromise = import('../vendor/youtubei.js').then(async (mod) => {
+    ytPromise = import(new URL('vendor/youtubei.js', document.baseURI).href /* relative to the page: this file may run as a hotfix (blob URL) */).then(async (mod) => {
       const Innertube = mod.Innertube || (mod.default && mod.default.Innertube);
       return Innertube.create({ fetch: nativeFetch(), lang: 'de', location: (root.Store && root.Store.settings().region) || 'DE', retrieve_player: false, generate_session_locally: true });
     }).catch((e) => { ytPromise = null; throw e; });

@@ -1,0 +1,54 @@
+[
+  {
+    "version": "1.5.1",
+    "date": "2026-12-06",
+    "items": [
+      "**Hotfixes direkt in der App:** kleine Korrekturen kommen ohne neue Installation",
+      "**Update-Log** jederzeit unter Einstellungen → Updates, nach jedem Update einmal „Neu in Strova“",
+      "Musik: „Fokus“ und „Chill“ zeigen wieder Songs"
+    ],
+    "hotfixes": []
+  },
+  {
+    "version": "1.5.0",
+    "date": "2026-12-06",
+    "items": [
+      "Privater Bereich: zwei neue Quellen, Kategorien, Filter und gespeicherte Suchen"
+    ]
+  },
+  {
+    "version": "1.4.1",
+    "date": "2026-12-05",
+    "items": [
+      "**Videos laufen im Hintergrund weiter** – auch wenn du die App verlässt oder den Bildschirm ausmachst",
+      "Privater Bereich jetzt auch im Browser und in der Web-App"
+    ]
+  },
+  {
+    "version": "1.4.0",
+    "date": "2026-12-05",
+    "items": [
+      "**Privater Bereich (18+)** als Option: standardmäßig ausgeschaltet, auf Wunsch mit Passwort geschützt"
+    ]
+  },
+  {
+    "version": "1.3.1",
+    "date": "2026-12-05",
+    "items": [
+      "**Videos und Musik laufen in den Apps im eigenen Player** statt im YouTube-Player",
+      "Musik bleibt nicht mehr hängen, wenn ein Server nicht antwortet"
+    ]
+  },
+  {
+    "version": "1.3.0",
+    "date": "2026-12-05",
+    "items": [
+      "**YouTube-Abos importieren** – über Google Takeout, FreeTube oder NewPipe, ohne Anmeldung",
+      "**Automatische Sicherung** deiner Abos, Likes und Playlists",
+      "**Serien in der richtigen Reihenfolge** mit „Nächste Folge“",
+      "**Hintergrund-Wiedergabe** auf Android, Steuerung in der Benachrichtigung",
+      "**Eigener Player** für Videos und TikTok-Dramen",
+      "Mehrere TikTok-Links auf einmal hinzufügen, neuer Bereich „Über uns“, viele Fehlerkorrekturen"
+    ]
+  }
+]

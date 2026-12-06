@@ -645,12 +645,12 @@
     { name: 'Charts', q: 'top hits 2026 charts', bg: 'linear-gradient(135deg,#8b5cf6,#ec4899)', emo: '🏆' },
     { name: 'Deutschrap', q: 'deutschrap neu', bg: 'linear-gradient(135deg,#111827,#ef4444)', emo: '🎤' },
     { name: 'Pop', q: 'pop hits', bg: 'linear-gradient(135deg,#f472b6,#fb923c)', emo: '✨' },
-    { name: 'Chill', q: 'chill lofi beats', bg: 'linear-gradient(135deg,#0ea5e9,#6366f1)', emo: '🌙' },
+    { name: 'Chill', q: ['chill lofi beats', 'chill songs', 'lofi hip hop song'], bg: 'linear-gradient(135deg,#0ea5e9,#6366f1)', emo: '🌙' },
     { name: 'Party', q: 'party hits remix', bg: 'linear-gradient(135deg,#f59e0b,#ef4444)', emo: '🎉' },
     { name: 'Workout', q: 'workout gym music', bg: 'linear-gradient(135deg,#22c55e,#0ea5e9)', emo: '💪' },
     { name: 'Rock', q: 'rock classics', bg: 'linear-gradient(135deg,#475569,#dc2626)', emo: '🎸' },
     { name: 'Electronic', q: 'edm electronic hits', bg: 'linear-gradient(135deg,#06b6d4,#a855f7)', emo: '🎧' },
-    { name: 'Fokus', q: 'focus study music', bg: 'linear-gradient(135deg,#14b8a6,#3b82f6)', emo: '🧠' },
+    { name: 'Fokus', q: ['lofi study song', 'piano instrumental song', 'ambient instrumental track', 'focus music instrumental'], bg: 'linear-gradient(135deg,#14b8a6,#3b82f6)', emo: '🧠' },
     { name: 'Gefühle', q: 'sad songs emotional', bg: 'linear-gradient(135deg,#6366f1,#ec4899)', emo: '🥹' },
   ];
   const musicLists = {}; // listKey -> tracks, used by click handlers
@@ -801,9 +801,14 @@
       document.getElementById('pickTitle').textContent = `${g.emo} ${g.name}`;
       document.getElementById('pickList').innerHTML = trackSkeleton();
       try {
-        const r = await Piped.search(g.q, 'music_songs');
+        // several queries per genre: mood genres (Fokus, Chill) otherwise return only hour-long mixes
+        const qs = Array.isArray(g.q) ? g.q : [g.q];
+        const res = await Promise.allSettled(qs.map(q => Piped.search(q, 'music_songs')));
         if (token !== routeToken) return;
-        currentList = r.items.filter(isSong);
+        const ok = res.filter(x => x.status === 'fulfilled');
+        if (!ok.length) throw res[0].reason;
+        const seen = new Set();
+        currentList = ok.flatMap(x => x.value.items).filter(x => isSong(x) && !seen.has(x.id) && seen.add(x.id));
         document.getElementById('pickList').innerHTML = currentList.length ? trackList(currentList, 'genre') : emptyState('🔇', 'Keine Songs', 'Diese Instanz liefert gerade keine Musik.');
       } catch (err) {
         if (token !== routeToken) return;
@@ -922,8 +927,10 @@
         <div class="row"><label><b>Alles zurücksetzen</b><small>Löscht Einstellungen, Abos, Verlauf, Musik-Bibliothek</small></label><button class="btn danger" id="reset">Zurücksetzen</button></div>
 
         ${group('🔄', 'Updates')}
-        <div class="row"><label><b>Strova ${esc(window.STROVA_VERSION || '')}</b><small>${window.__TAURI__ ? 'Die App sucht beim Start automatisch nach Updates und installiert sie auf Wunsch selbst.' : 'Prüft, ob es eine neue Version gibt.'}</small></label>
+        <div class="row"><label><b>Strova ${esc(window.StrovaUpdate ? StrovaUpdate.label() : window.STROVA_VERSION || '')}</b><small>${window.StrovaOta && StrovaOta.native ? 'Die App sucht beim Start nach Updates. Kleine Korrekturen kommen als Hotfix direkt in die App.' : 'Die Web-App lädt neue Versionen von selbst.'}</small></label>
           <button class="btn primary" id="updBtn">Nach Updates suchen</button></div>
+        <div class="row"><label><b>Update-Log</b><small>Was in welcher Version neu ist – auch für deine aktuelle Version</small></label>
+          <button class="btn" id="logBtn">📝 Anzeigen</button></div>
 
         ${group('⌨️', 'Tastenkürzel')}
         <div class="row"><label><small>Leertaste/K Pause · J/L ±10 s · ←/→ ±5 s · F Vollbild · M Ton · C Untertitel · I Bild im Bild · &lt;/&gt; Tempo · / Suche</small></label></div>
@@ -981,6 +988,7 @@
       };
       inp.click();
     });
+    document.getElementById('logBtn').addEventListener('click', () => window.StrovaUpdate && StrovaUpdate.showLog());
     document.getElementById('updBtn').addEventListener('click', async (e) => {
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Suche …';
       try { await window.StrovaUpdate.check(true); } finally { b.disabled = false; b.textContent = 'Nach Updates suchen'; }
@@ -1125,7 +1133,6 @@
   // small UI toolkit for the other page modules (drama.js, soaps.js)
   window.StrovaUI = { esc, num, toast, burst, setView, emptyState, errorState, bindRetry, videoCard, grid, skeletonGrid };
 
-  window.STROVA_VERSION = '1.5.0';
   applyTheme();
   if (window.Privat) Privat.updateNav();
   route();

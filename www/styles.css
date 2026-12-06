@@ -360,6 +360,16 @@ h1, h2, h3 { letter-spacing: -.02em; margin: 0; }
 .upd-box h2 { font-size: 24px; font-weight: 800; }
 .upd-ver { color: var(--text-2); margin: 6px 0 14px; }
 .upd-notes { text-align: left; max-height: 180px; overflow: auto; padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); color: var(--text-2); font-size: 14px; }
+.ulog .upd-notes { max-height: min(52vh, 420px); }
+.ulog-entry + .ulog-entry { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.ulog-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text); }
+.ulog-head small { margin-left: auto; color: var(--text-2); }
+.ulog-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--surface-2); }
+.ulog-tag.new { background: var(--grad); color: #fff; }
+.ulog-entry ul { margin: 6px 0 0; padding-left: 18px; }
+.ulog-entry li { margin: 3px 0; }
+.ulog-fix { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); }
+.ulog-fix ul { margin-top: 2px; }
 .upd-progress { height: 8px; border-radius: 8px; background: var(--surface-2); overflow: hidden; margin: 16px 0 6px; }
 .upd-progress i { display: block; height: 100%; width: 0; background: var(--grad); transition: width .2s; }
 .upd-status { color: var(--text-2); font-size: 14px; margin: 6px 0 0; }

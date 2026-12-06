@@ -4,7 +4,7 @@ name: Website & Web-App (GitHub Pages)
 on:
   push:
     branches: [main]
-    paths: ['www/**', 'site/**', '.github/workflows/pages.yml']
+    paths: ['www/**', 'site/**', 'scripts/ota.mjs', '.github/workflows/pages.yml']
   release:
     types: [published]
   workflow_dispatch:
@@ -26,11 +26,15 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags + history for the hotfix manifest
       - name: Assemble site
         run: |
           mkdir -p _site/app
           cp -r site/. _site/
           cp -r www/. _site/app/
+      - name: Hotfix manifest for the apps (ota.json)
+        run: node scripts/ota.mjs _site/app/ota.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

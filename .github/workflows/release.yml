@@ -65,6 +65,13 @@ jobs:
 
       - run: npm ci
 
+      # release text comes from www/changelog.json (same text the app shows in its update log)
+      - name: Release notes
+        id: notes
+        shell: bash
+        run: |
+          { echo "body<<STROVA_NOTES_EOF"; node scripts/release-notes.mjs; echo "STROVA_NOTES_EOF"; } >> "$GITHUB_OUTPUT"
+
       - name: Build (and publish release on tags)
         uses: tauri-apps/tauri-action@v0
         env:
@@ -76,28 +83,7 @@ jobs:
           args: --target ${{ matrix.target }}
           tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
           releaseName: 'Strova ${{ github.ref_name }}'
-          releaseBody: |
-            ## Neu in 1.4.1
-            - **Videos laufen im Hintergrund weiter** – auch wenn du die App verlässt oder den Bildschirm ausmachst
-            - Privater Bereich jetzt auch im Browser und in der Web-App (zusätzliche Quelle)
-
-            ## Neu in 1.4
-            - **Privater Bereich (18+)** als Option: standardmäßig ausgeschaltet, auf Wunsch mit Passwort geschützt
-
-            ## Neu in 1.3.1
-            - **Videos und Musik laufen in den Apps im eigenen Player** statt im YouTube-Player (Windows, Mac, Linux)
-            - Musik springt nicht mehr hängen, wenn ein Server nicht antwortet
-
-            ## Strova 1.3
-            - **YouTube-Abos importieren** – über Google Takeout, FreeTube oder NewPipe, ohne Anmeldung
-            - **Automatische Sicherung** deiner Abos, Likes und Playlists (Apps: Ordner Dokumente/Strova)
-            - **Serien in der richtigen Reihenfolge** mit „Nächste Folge“
-            - **Hintergrund-Wiedergabe** auf Android, Steuerung in der Benachrichtigung
-            - **Eigener Player** für Videos und TikTok-Dramen, angepasst an jede Bildschirmgröße
-            - Mehrere TikTok-Links auf einmal hinzufügen, neuer Bereich „Über uns“, viele Fehlerkorrekturen
-
-            **Downloads:** Windows (x64 & ARM64), macOS, Linux (x64 & ARM64), Android (APK).
-            **Web-App & Website:** https://alphamiro9.github.io/strova/
+          releaseBody: ${{ steps.notes.outputs.body }}
           includeUpdaterJson: true
           releaseDraft: false
           prerelease: false
